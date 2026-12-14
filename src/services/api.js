@@ -3,6 +3,32 @@ const API_BASE_URL = rawApiBaseUrl
   ? `${rawApiBaseUrl.replace(/\/+$/, '').replace(/\/api$/, '')}/api`
   : '/api'
 
+let activeApiRequests = 0
+const apiLoadingListeners = new Set()
+
+const notifyApiLoading = () => {
+  const isLoading = activeApiRequests > 0
+  for (const listener of apiLoadingListeners) {
+    listener(isLoading)
+  }
+}
+
+const beginApiRequest = () => {
+  activeApiRequests += 1
+  notifyApiLoading()
+}
+
+const endApiRequest = () => {
+  activeApiRequests = Math.max(0, activeApiRequests - 1)
+  notifyApiLoading()
+}
+
+export const subscribeApiLoading = (listener) => {
+  apiLoadingListeners.add(listener)
+  listener(activeApiRequests > 0)
+  return () => apiLoadingListeners.delete(listener)
+}
+
 const getToken = () => localStorage.getItem('rbs-pest-control-token')
 
 export const apiRequest = async (path, options = {}) => {
@@ -11,20 +37,25 @@ export const apiRequest = async (path, options = {}) => {
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
 
-  const response = await fetch(`${API_BASE_URL}${normalizedPath}`, { ...options, headers })
-  const text = await response.text()
-  let payload = null
+  beginApiRequest()
   try {
-    payload = text ? JSON.parse(text) : null
-  } catch {
-    payload = null
-  }
+    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, { ...options, headers })
+    const text = await response.text()
+    let payload = null
+    try {
+      payload = text ? JSON.parse(text) : null
+    } catch {
+      payload = null
+    }
 
-  if (!response.ok) {
-    throw new Error(payload?.message || 'The server request failed.')
-  }
+    if (!response.ok) {
+      throw new Error(payload?.message || 'The server request failed.')
+    }
 
-  return payload
+    return payload
+  } finally {
+    endApiRequest()
+  }
 }
 
 export const loginApi = (email, password) => apiRequest('/auth/login', {
@@ -42,3 +73,12 @@ export const getInspectionsApi = () => apiRequest('/inspections')
 export const getTasksApi = () => apiRequest('/tasks')
 export const getFloorPlansApi = () => apiRequest('/floor-plans')
 export const getUsersApi = () => apiRequest('/users')
+
+export const createTrapApi = (payload) => apiRequest('/traps', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})
+
+export const createTrapQrApi = (trapId) => apiRequest(`/traps/${trapId}/qr`, {
+  method: 'POST',
+})

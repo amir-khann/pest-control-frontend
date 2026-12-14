@@ -86,7 +86,7 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title={currentUser.role === 'admin' ? 'Management dashboard' : 'Technician dashboard'}
+        title={currentUser.role === 'technician' ? 'Technician dashboard' : 'Management dashboard'}
         subtitle="Track inspections, treatment activity, and operational risk across each building."
       />
 

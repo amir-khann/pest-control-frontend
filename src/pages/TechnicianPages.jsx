@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../contexts/AppContext'
+import { createTrapQrApi } from '../services/api'
 import QRCode from 'qrcode'
 import { Html5Qrcode } from 'html5-qrcode'
 import { formatDate, getStatusByRbs, downloadCsv } from './shared'
@@ -13,6 +14,7 @@ import StatusBadge from '../components/StatusBadge'
 
 export function NewInspectionPage() {
   const { appState, currentUser, addInspection } = useApp()
+  const location = useLocation()
   const [snackbar, setSnackbar] = useState({ open: false, message: '' })
   const {
     register,
@@ -47,6 +49,22 @@ export function NewInspectionPage() {
   const buildings = appState.buildings || []
   const availableFloors = appState.floors.filter((floor) => floor.buildingId === selectedBuildingId)
   const availableRbs = appState.rbsBoxes.filter((rbs) => rbs.buildingId === selectedBuildingId && rbs.floorId === selectedFloorId)
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const rbsIdFromQr = params.get('rbsId')
+    if (!rbsIdFromQr) return
+
+    const matchedRbs = appState.rbsBoxes.find((rbs) => rbs.id === rbsIdFromQr)
+    if (!matchedRbs) {
+      setSnackbar({ open: true, message: 'Scanned QR was not found in your available RBS list.' })
+      return
+    }
+
+    setValue('buildingId', matchedRbs.buildingId)
+    setValue('floorId', matchedRbs.floorId)
+    setValue('rbsId', matchedRbs.id)
+  }, [location.search, appState.rbsBoxes, setValue])
 
   const handleBuildingChange = (event) => {
     const nextBuildingId = event.target.value
@@ -344,12 +362,13 @@ export function AssignedBuildingsPage() {
   const [rbsCode, setRbsCode] = useState('')
   const [installationDate, setInstallationDate] = useState(new Date().toISOString().slice(0, 10))
   const [message, setMessage] = useState('')
+  const [qrData, setQrData] = useState(null)
 
   const floors = appState.floors.filter((floor) => floor.buildingId === buildingId)
   const selectedBuilding = assignedBuildings.find((building) => building.id === buildingId)
   const stationCount = appState.rbsBoxes.filter((rbs) => rbs.buildingId === buildingId).length
 
-  const installRbs = (event) => {
+  const installRbs = async (event) => {
     event.preventDefault()
 
     if (!buildingId || !floorId || !rbsCode.trim()) {
@@ -357,7 +376,7 @@ export function AssignedBuildingsPage() {
       return
     }
 
-    const result = addRbs({
+    const result = await addRbs({
       buildingId,
       floorId,
       rbsCode,
@@ -365,7 +384,43 @@ export function AssignedBuildingsPage() {
     })
 
     setMessage(result.message)
-    if (result.success) setRbsCode('')
+    if (result.success) {
+      setRbsCode('')
+      try {
+        const qr = await createTrapQrApi(result.rbs.id)
+        setQrData(qr)
+      } catch {
+        setQrData(null)
+        setMessage('RBS created, but QR generation failed. Please retry from QR Management.')
+      }
+    }
+  }
+
+  const downloadGeneratedQr = () => {
+    if (!qrData?.qrCode) return
+    const link = document.createElement('a')
+    link.href = qrData.qrCode
+    link.download = `${qrData.rbsCode || 'rbs'}-label.png`
+    link.click()
+  }
+
+  const printGeneratedQr = () => {
+    if (!qrData?.qrCode) return
+    const printWindow = window.open('', '_blank', 'width=420,height=560')
+    if (!printWindow) return
+    printWindow.document.write(`
+      <html>
+        <head><title>${qrData.rbsCode} QR Label</title></head>
+        <body style="font-family:Arial,sans-serif;padding:24px;text-align:center;">
+          <h2 style="margin-bottom:8px;">${qrData.rbsCode}</h2>
+          <p style="margin-top:0;color:#475569;">Scan to open inspection form</p>
+          <img src="${qrData.qrCode}" alt="${qrData.rbsCode} QR" style="width:280px;height:280px;" />
+        </body>
+      </html>
+    `)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
   }
 
   return (
@@ -470,6 +525,18 @@ export function AssignedBuildingsPage() {
                 Install RBS
               </Button>
             </form>
+
+            {qrData?.qrCode && (
+              <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-sm font-semibold text-slate-900">QR ready for printing: {qrData.rbsCode}</p>
+                <p className="mt-1 text-xs text-slate-500">This QR opens the inspection form directly for this RBS.</p>
+                <img src={qrData.qrCode} alt={`${qrData.rbsCode} QR`} className="mx-auto mt-3 h-44 w-44 rounded-lg border border-slate-200 bg-white p-2" />
+                <div className="mt-3 flex gap-2">
+                  <Button variant="outlined" fullWidth onClick={downloadGeneratedQr}>Download</Button>
+                  <Button variant="contained" fullWidth onClick={printGeneratedQr}>Print label</Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

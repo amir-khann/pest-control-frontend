@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { defaultState } from '../data/demoData'
 import {
+  createTrapApi,
   getBuildingsApi,
   getClientsApi,
   getFloorPlansApi,
@@ -11,6 +12,7 @@ import {
   getTrapsApi,
   getUsersApi,
   loginApi,
+  subscribeApiLoading,
 } from '../services/api'
 
 const STORAGE_KEY = 'rbs-pest-control-state'
@@ -40,6 +42,12 @@ const loadSavedAuth = () => {
 export const AppProvider = ({ children }) => {
   const [appState, setAppState] = useState(loadSavedState)
   const [currentUser, setCurrentUser] = useState(loadSavedAuth)
+  const [apiLoading, setApiLoading] = useState(false)
+
+  useEffect(() => {
+    const unsubscribe = subscribeApiLoading(setApiLoading)
+    return unsubscribe
+  }, [])
 
   const hydrateStateFromApi = async (role) => {
     const [clientsRes, sitesRes, buildingsRes, floorsRes, trapsRes, inspectionsRes, tasksRes, floorPlansRes, usersRes] = await Promise.allSettled([
@@ -165,7 +173,7 @@ export const AppProvider = ({ children }) => {
     return { success: true, message: 'Technician account created.' }
   }
 
-  const addRbs = (rbsData) => {
+  const addRbs = async (rbsData) => {
     const duplicate = appState.rbsBoxes.some(
       (rbs) =>
         rbs.buildingId === rbsData.buildingId &&
@@ -177,22 +185,23 @@ export const AppProvider = ({ children }) => {
       return { success: false, message: 'This RBS code already exists on the selected floor.' }
     }
 
-    const payload = {
-      id: `rbs-${Date.now()}`,
-      buildingId: rbsData.buildingId,
-      floorId: rbsData.floorId,
-      rbsCode: rbsData.rbsCode.trim().toUpperCase(),
-      installationDate: rbsData.installationDate,
-      status: 'active',
-      createdAt: new Date().toISOString(),
+    try {
+      const trap = await createTrapApi({
+        buildingId: rbsData.buildingId,
+        floorId: rbsData.floorId,
+        rbsCode: rbsData.rbsCode.trim().toUpperCase(),
+        installationDate: rbsData.installationDate,
+      })
+
+      setAppState((prev) => ({
+        ...prev,
+        rbsBoxes: [trap, ...prev.rbsBoxes],
+      }))
+
+      return { success: true, message: 'RBS station installed successfully.', rbs: trap }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to install RBS station.' }
     }
-
-    setAppState((prev) => ({
-      ...prev,
-      rbsBoxes: [...prev.rbsBoxes, payload],
-    }))
-
-    return { success: true, message: 'RBS station installed successfully.', rbs: payload }
   }
 
   const updateRbs = (rbsId, updates) => {
@@ -269,8 +278,9 @@ export const AppProvider = ({ children }) => {
       addSite,
       deleteRbs,
       setAppState,
+      apiLoading,
     }),
-    [appState, currentUser],
+    [appState, currentUser, apiLoading],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

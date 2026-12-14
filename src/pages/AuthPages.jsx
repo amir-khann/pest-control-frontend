@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { Alert, AppBar, Button, Card, CardContent, CircularProgress, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../contexts/AppContext'
@@ -10,7 +10,7 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { formatDate, getStatusByRbs, downloadCsv } from './shared'
 
 export function LoginPage() {
-  const { login } = useApp()
+  const { login, apiLoading } = useApp()
   const navigate = useNavigate()
   const [credentials, setCredentials] = useState({ email: 'admin@rbs.com', password: 'admin123' })
   const [error, setError] = useState('')
@@ -105,8 +105,8 @@ export function LoginPage() {
             </Button>
           </div>
 
-          <Button type="submit" variant="contained" fullWidth size="large" sx={{ backgroundColor: '#2563eb', borderRadius: 2, py: 1.5 }}>
-            Sign in
+          <Button type="submit" variant="contained" fullWidth size="large" disabled={apiLoading} sx={{ backgroundColor: '#2563eb', borderRadius: 2, py: 1.5 }}>
+            {apiLoading ? <span className="inline-flex items-center gap-2"><CircularProgress size={18} color="inherit" /> Signing in...</span> : 'Sign in'}
           </Button>
         </form>
 
