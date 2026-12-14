@@ -93,7 +93,7 @@ export function NewInspectionPage() {
     reader.readAsDataURL(file)
   }
 
-  const onSubmit = (values, event) => {
+  const onSubmit = async (values, event) => {
     const action = event.nativeEvent.submitter?.name || 'submit'
 
     if (!values.buildingId) {
@@ -147,8 +147,13 @@ export function NewInspectionPage() {
       status: action === 'draft' ? 'Draft' : 'Submitted',
     }
 
-    addInspection(inspection)
-    setSnackbar({ open: true, message: action === 'draft' ? 'Draft saved successfully.' : 'Inspection submitted successfully.' })
+    const result = await addInspection(inspection)
+    if (!result.success) {
+      setSnackbar({ open: true, message: result.message || 'Unable to submit inspection.' })
+      return
+    }
+
+    setSnackbar({ open: true, message: action === 'draft' ? 'Draft saved successfully.' : result.message })
     reset()
   }
 

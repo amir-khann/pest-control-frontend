@@ -70,6 +70,10 @@ export const getBuildingsApi = () => apiRequest('/buildings')
 export const getFloorsApi = () => apiRequest('/floors')
 export const getTrapsApi = () => apiRequest('/traps')
 export const getInspectionsApi = () => apiRequest('/inspections')
+export const createInspectionApi = (payload) => apiRequest('/inspections', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})
 export const getTasksApi = () => apiRequest('/tasks')
 export const getFloorPlansApi = () => apiRequest('/floor-plans')
 export const getUsersApi = () => apiRequest('/users')

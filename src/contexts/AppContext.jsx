@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { defaultState } from '../data/demoData'
 import {
+  createInspectionApi,
   createTrapApi,
   getBuildingsApi,
   getClientsApi,
@@ -131,21 +132,18 @@ export const AppProvider = ({ children }) => {
     hydrateStateFromApi(currentUser.role)
   }, [currentUser])
 
-  const addInspection = (inspectionData) => {
-    const payload = {
-      ...inspectionData,
-      id: `insp-${Date.now()}`,
-      status: inspectionData.status || 'Submitted',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  const addInspection = async (inspectionData) => {
+    try {
+      const createdInspection = await createInspectionApi(inspectionData)
+      setAppState((prev) => ({
+        ...prev,
+        inspections: [createdInspection, ...prev.inspections],
+      }))
+
+      return { success: true, inspection: createdInspection, message: 'Inspection submitted successfully.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to submit inspection.' }
     }
-
-    setAppState((prev) => ({
-      ...prev,
-      inspections: [payload, ...prev.inspections],
-    }))
-
-    return payload
   }
 
   const addTechnician = (technicianData) => {
