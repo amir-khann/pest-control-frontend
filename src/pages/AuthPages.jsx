@@ -106,7 +106,7 @@ export function LoginPage() {
             <Button
               variant="outlined"
               size="small"
-              onClick={() => setCredentials({ email: 'ahmed@rbs.com', password: 'tech123' })}
+              onClick={() => setCredentials({ email: 'muhammad.imran@rbs.com', password: 'tech123' })}
               className="w-full"
             >
               Tech Demo
@@ -130,7 +130,7 @@ export function LoginPage() {
           <p className="font-medium">Demo credentials</p>
           <div className="grid grid-cols-3 gap-2">
             <p className="mt-1">Admin: admin@rbs.com / admin123</p>
-            <p>Technician: ahmed@rbs.com / tech123</p>
+            <p>Technician: muhammad.imran@rbs.com / tech123</p>
             <p>Client: client@acme.com / client123</p>
           </div>
         </div>

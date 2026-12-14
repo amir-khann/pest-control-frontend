@@ -59,7 +59,7 @@ const clientNavigation = [
 ]
 
 function AppShell() {
-  const { currentUser, logout, apiLoading } = useApp()
+  const { currentUser, logout } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -85,8 +85,6 @@ function AppShell() {
 
   return (
     <div className="min-h-screen bg-slate-100">
-      <div className={`api-progress ${apiLoading ? 'is-visible' : ''}`} aria-hidden="true" />
-
       <div className="flex min-h-screen flex-col lg:flex-row">
         {sidebarOpen && (
           <button
@@ -97,7 +95,7 @@ function AppShell() {
         )}
 
         <aside
-          className={`fixed inset-y-0 left-0 z-50 w-72 bg-slate-950 text-slate-100 shadow-2xl transition-transform duration-200 lg:static lg:z-auto lg:block lg:w-72 ${
+          className={`fixed inset-y-0 left-0 z-50 w-72 bg-slate-950 text-slate-100 shadow-2xl lg:static lg:z-auto lg:block lg:w-72 ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           }`}
         >
@@ -120,8 +118,8 @@ function AppShell() {
                 to={path}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-transform duration-200 ${
-                    isActive ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:translate-x-1'
+                  `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${
+                    isActive ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'
                   }`
                 }
               >
@@ -165,7 +163,7 @@ function AppShell() {
             </div>
           </AppBar>
 
-          <main key={location.pathname} className="page-enter p-4 sm:p-6">
+          <main key={location.pathname} className="p-4 sm:p-6">
             <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-500">
               <Link to={homePath} className="font-medium text-slate-600 hover:text-blue-600">
                 Home
