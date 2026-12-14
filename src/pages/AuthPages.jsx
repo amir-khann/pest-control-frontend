@@ -128,10 +128,19 @@ export function LoginPage() {
 
         <div className="mt-6 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
           <p className="font-medium">Demo credentials</p>
-          <div className="grid grid-cols-3 gap-2">
-            <p className="mt-1">Admin: admin@rbs.com / admin123</p>
-            <p>Technician: muhammad.imran@rbs.com / tech123</p>
-            <p>Client: client@acme.com / client123</p>
+          <div className="mt-3 space-y-2">
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Admin</p>
+              <p className="mt-1 break-all">admin@rbs.com / admin123</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Technician</p>
+              <p className="mt-1 break-all">muhammad.imran@rbs.com / tech123</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Client</p>
+              <p className="mt-1 break-all">client@acme.com / client123</p>
+            </div>
           </div>
         </div>
       </div>
