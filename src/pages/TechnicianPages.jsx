@@ -5,12 +5,17 @@ import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, Table
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../contexts/AppContext'
-import { createTrapQrApi } from '../services/api'
 import QRCode from 'qrcode'
 import { Html5Qrcode } from 'html5-qrcode'
 import { formatDate, getStatusByRbs, downloadCsv } from './shared'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
+
+const resolvePublicAppUrl = () => {
+  const configured = import.meta.env.VITE_APP_URL?.trim()
+  const base = configured || window.location.origin
+  return base.replace(/\/+$/, '')
+}
 
 export function NewInspectionPage() {
   const { appState, currentUser, addInspection } = useApp()
@@ -387,8 +392,10 @@ export function AssignedBuildingsPage() {
     if (result.success) {
       setRbsCode('')
       try {
-        const qr = await createTrapQrApi(result.rbs.id)
-        setQrData(qr)
+        const inspectionPath = `/new-inspection?rbsId=${encodeURIComponent(result.rbs.id)}`
+        const loginRedirectUrl = `${resolvePublicAppUrl()}/login?redirect=${encodeURIComponent(inspectionPath)}`
+        const qrCode = await QRCode.toDataURL(loginRedirectUrl, { width: 320, margin: 2 })
+        setQrData({ trapId: result.rbs.id, rbsCode: result.rbs.rbsCode, qrCode, link: loginRedirectUrl })
       } catch {
         setQrData(null)
         setMessage('RBS created, but QR generation failed. Please retry from QR Management.')
@@ -530,6 +537,7 @@ export function AssignedBuildingsPage() {
               <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-sm font-semibold text-slate-900">QR ready for printing: {qrData.rbsCode}</p>
                 <p className="mt-1 text-xs text-slate-500">This QR opens the inspection form directly for this RBS.</p>
+                <p className="mt-1 break-all text-[11px] text-slate-500">Link: {qrData.link}</p>
                 <img src={qrData.qrCode} alt={`${qrData.rbsCode} QR`} className="mx-auto mt-3 h-44 w-44 rounded-lg border border-slate-200 bg-white p-2" />
                 <div className="mt-3 flex gap-2">
                   <Button variant="outlined" fullWidth onClick={downloadGeneratedQr}>Download</Button>

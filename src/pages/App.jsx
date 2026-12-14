@@ -64,7 +64,10 @@ function AppShell() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  if (!currentUser) return <Navigate to="/login" replace />
+  if (!currentUser) {
+    const redirectPath = `${location.pathname}${location.search}`
+    return <Navigate to={`/login?redirect=${encodeURIComponent(redirectPath)}`} replace />
+  }
 
   const navItems =
     currentUser.role === 'admin'
@@ -191,7 +194,7 @@ function AppShell() {
               <Route path="/history" element={<TreatmentHistoryPage />} />
               <Route path="/technicians" element={<TechniciansPage />} />
               <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/new-inspection" element={<NewInspectionPage />} />
+              <Route path="/new-inspection" element={currentUser.role === 'technician' ? <NewInspectionPage /> : <Navigate to={homePath} replace />} />
               <Route path="/my-inspections" element={<MyInspectionsPage />} />
               <Route path="/assigned-buildings" element={<AssignedBuildingsPage />} />
               <Route path="/profile" element={<ProfilePage />} />

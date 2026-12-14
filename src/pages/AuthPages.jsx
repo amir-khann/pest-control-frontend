@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Alert, AppBar, Button, Card, CardContent, CircularProgress, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -11,6 +11,7 @@ import { formatDate, getStatusByRbs, downloadCsv } from './shared'
 
 export function LoginPage() {
   const { login, apiLoading } = useApp()
+  const location = useLocation()
   const navigate = useNavigate()
   const [credentials, setCredentials] = useState({ email: 'admin@rbs.com', password: 'admin123' })
   const [error, setError] = useState('')
@@ -22,10 +23,25 @@ export function LoginPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    setError('')
     const result = await login(credentials.email, credentials.password)
 
     if (!result.success) {
       setError(result.message)
+      return
+    }
+
+    const params = new URLSearchParams(location.search)
+    const requestedRedirect = params.get('redirect')
+    const safeRedirect = requestedRedirect && requestedRedirect.startsWith('/') ? requestedRedirect : ''
+
+    if (safeRedirect) {
+      if (safeRedirect.startsWith('/new-inspection') && result.role !== 'technician') {
+        setError('Please sign in with a technician account to submit inspection details.')
+        return
+      }
+
+      navigate(safeRedirect, { replace: true })
       return
     }
 
