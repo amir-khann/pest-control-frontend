@@ -5,6 +5,7 @@ import { Alert, AppBar, Button, Card, CardContent, CircularProgress, Paper, Snac
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../contexts/AppContext'
+import logoImage from '../assets/hero.png'
 import QRCode from 'qrcode'
 import { Html5Qrcode } from 'html5-qrcode'
 import { formatDate, getStatusByRbs, downloadCsv } from './shared'
@@ -13,7 +14,7 @@ export function LoginPage() {
   const { login, apiLoading } = useApp()
   const location = useLocation()
   const navigate = useNavigate()
-  const [credentials, setCredentials] = useState({ email: 'admin@rbs.com', password: 'admin123' })
+  const [credentials, setCredentials] = useState({ email: 'admin@halasco.com', password: 'admin123' })
   const [error, setError] = useState('')
 
   const handleChange = (event) => {
@@ -57,12 +58,12 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-100 p-6">
       <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-soft">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white">
-            <ShieldCheck size={22} />
+          <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <img src={logoImage} alt="Halasco logo" className="h-9 w-9 object-contain" />
           </div>
           <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-500">RBS</p>
-            <h1 className="text-2xl font-bold text-slate-900">Pest Control</h1>
+            <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Company</p>
+            <h1 className="text-2xl font-bold text-slate-900">Halasco</h1>
           </div>
         </div>
 
@@ -98,7 +99,7 @@ export function LoginPage() {
             <Button
               variant="outlined"
               size="small"
-              onClick={() => setCredentials({ email: 'admin@rbs.com', password: 'admin123' })}
+              onClick={() => setCredentials({ email: 'admin@halasco.com', password: 'admin123' })}
               className="w-full"
             >
               Admin Demo
@@ -106,7 +107,7 @@ export function LoginPage() {
             <Button
               variant="outlined"
               size="small"
-              onClick={() => setCredentials({ email: 'muhammad.imran@rbs.com', password: 'tech123' })}
+              onClick={() => setCredentials({ email: 'muhammad.imran@halasco.com', password: 'tech123' })}
               className="w-full"
             >
               Tech Demo
@@ -131,11 +132,11 @@ export function LoginPage() {
           <div className="mt-3 space-y-2">
             <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Admin</p>
-              <p className="mt-1 break-all">admin@rbs.com / admin123</p>
+              <p className="mt-1 break-all">admin@halasco.com / admin123</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Technician</p>
-              <p className="mt-1 break-all">muhammad.imran@rbs.com / tech123</p>
+              <p className="mt-1 break-all">muhammad.imran@halasco.com / tech123</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Client</p>

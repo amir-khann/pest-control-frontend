@@ -267,7 +267,7 @@ const AppShell = () => {
               </div>
               <div>
                 <p className="text-xs uppercase tracking-[0.2em] text-slate-400">RBS</p>
-                <h2 className="text-lg font-semibold">Pest Control</h2>
+                <h2 className="text-lg font-semibold">Halasco</h2>
               </div>
             </div>
 
@@ -398,7 +398,7 @@ const AppShell = () => {
 function LoginPage() {
   const { login } = useApp()
   const navigate = useNavigate()
-  const [credentials, setCredentials] = useState({ email: 'admin@rbs.com', password: 'admin123' })
+  const [credentials, setCredentials] = useState({ email: 'admin@halasco.com', password: 'admin123' })
   const [error, setError] = useState('')
 
   const handleChange = (event) => {
@@ -432,7 +432,7 @@ function LoginPage() {
           </div>
           <div>
             <p className="text-xs uppercase tracking-[0.2em] text-slate-500">RBS</p>
-            <h1 className="text-2xl font-bold text-slate-900">Pest Control</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Halasco</h1>
           </div>
         </div>
 
@@ -468,7 +468,7 @@ function LoginPage() {
             <Button
               variant="outlined"
               size="small"
-              onClick={() => setCredentials({ email: 'admin@rbs.com', password: 'admin123' })}
+              onClick={() => setCredentials({ email: 'admin@halasco.com', password: 'admin123' })}
               className="w-full"
             >
               Admin Demo
@@ -476,7 +476,7 @@ function LoginPage() {
             <Button
               variant="outlined"
               size="small"
-              onClick={() => setCredentials({ email: 'ahmed@rbs.com', password: 'tech123' })}
+              onClick={() => setCredentials({ email: 'muhammad.imran@halasco.com', password: 'tech123' })}
               className="w-full"
             >
               Tech Demo
@@ -490,8 +490,8 @@ function LoginPage() {
 
         <div className="mt-6 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
           <p className="font-medium">Demo credentials</p>
-          <p className="mt-1">Admin: admin@rbs.com / admin123</p>
-          <p>Technician: ahmed@rbs.com / tech123</p>
+          <p className="mt-1">Admin: admin@halasco.com / admin123</p>
+          <p>Technician: muhammad.imran@halasco.com / tech123</p>
         </div>
       </div>
     </div>

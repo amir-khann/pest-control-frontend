@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
 import { AppProvider, useApp } from '../contexts/AppContext'
+import logoImage from '../assets/hero.png'
 import { LoginPage } from './AuthPages'
 import { DashboardPage } from './DashboardPages'
 import { BuildingsPage, BuildingDetailPage, RbsDetailPage } from './BuildingPages'
@@ -101,12 +102,12 @@ function AppShell() {
         >
           <div className="flex items-center justify-between border-b border-slate-800 p-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600">
-                <ShieldCheck size={22} />
+              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-white">
+                <img src={logoImage} alt="Halasco logo" className="h-8 w-8 object-contain" />
               </div>
               <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-slate-400">RBS</p>
-                <h2 className="text-lg font-semibold">Pest Control</h2>
+                <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Company</p>
+                <h2 className="text-lg font-semibold">Halasco</h2>
               </div>
             </div>
           </div>
