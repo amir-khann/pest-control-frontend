@@ -81,7 +81,7 @@ export const createDemoState = () => {
     {
       id: 'admin-1',
       fullName: 'Nadia Torres',
-      email: 'admin@rbs.com',
+      email: 'admin@halasco.com',
       password: 'admin123',
       role: 'admin',
       assignedBuildings: ['building-a', 'building-b'],
@@ -91,7 +91,7 @@ export const createDemoState = () => {
     {
       id: 'tech-3',
       fullName: 'Muhammad Imran',
-      email: 'muhammad.imran@rbs.com',
+      email: 'muhammad.imran@halasco.com',
       password: 'tech123',
       role: 'technician',
       assignedBuildings: ['building-a'],
@@ -101,7 +101,7 @@ export const createDemoState = () => {
     {
       id: 'tech-4',
       fullName: 'Nur Al Amin',
-      email: 'nur.al.amin@rbs.com',
+      email: 'nur.al.amin@halasco.com',
       password: 'tech123',
       role: 'technician',
       assignedBuildings: ['building-a', 'building-b'],

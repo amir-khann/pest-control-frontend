@@ -369,7 +369,8 @@ export function AssignedBuildingsPage() {
   const assignedBuildings = appState.buildings.filter((building) => currentUser.assignedBuildings.includes(building.id))
   const [buildingId, setBuildingId] = useState(assignedBuildings[0]?.id || '')
   const [floorId, setFloorId] = useState('')
-  const [rbsCode, setRbsCode] = useState('')
+  const [stationType, setStationType] = useState('RBS')
+  const [stationCode, setStationCode] = useState('')
   const [installationDate, setInstallationDate] = useState(new Date().toISOString().slice(0, 10))
   const [message, setMessage] = useState('')
   const [qrData, setQrData] = useState(null)
@@ -381,21 +382,24 @@ export function AssignedBuildingsPage() {
   const installRbs = async (event) => {
     event.preventDefault()
 
-    if (!buildingId || !floorId || !rbsCode.trim()) {
-      setMessage('Building, floor, and RBS code are required.')
+    if (!buildingId || !floorId || !stationCode.trim()) {
+      setMessage('Building, floor, station type, and station code are required.')
       return
     }
+
+    const normalizedCode = stationCode.trim().toUpperCase()
+    const formattedRbsCode = `${stationType}-${normalizedCode}`
 
     const result = await addRbs({
       buildingId,
       floorId,
-      rbsCode,
+      rbsCode: formattedRbsCode,
       installationDate,
     })
 
     setMessage(result.message)
     if (result.success) {
-      setRbsCode('')
+      setStationCode('')
       try {
         const inspectionPath = `/new-inspection?rbsId=${encodeURIComponent(result.rbs.id)}`
         const loginRedirectUrl = `${resolvePublicAppUrl()}/login?redirect=${encodeURIComponent(inspectionPath)}`
@@ -510,13 +514,22 @@ export function AssignedBuildingsPage() {
               </label>
 
               <label className="block text-sm font-medium text-slate-700">
-                <span className="mb-2 block">RBS code</span>
+                <span className="mb-2 block">Station type</span>
+                <select className="input-base" value={stationType} onChange={(event) => setStationType(event.target.value)}>
+                  <option value="RBS">RBS</option>
+                  <option value="MMU">MMU</option>
+                </select>
+              </label>
+
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Station code</span>
                 <input
                   className="input-base"
-                  value={rbsCode}
-                  onChange={(event) => setRbsCode(event.target.value)}
-                  placeholder="Example: RBS-03"
+                  value={stationCode}
+                  onChange={(event) => setStationCode(event.target.value)}
+                  placeholder="Example: 03"
                 />
+                <p className="mt-1 text-xs text-slate-500">Generated ID preview: {stationType}-{stationCode || 'XX'}</p>
               </label>
 
               <label className="block text-sm font-medium text-slate-700">

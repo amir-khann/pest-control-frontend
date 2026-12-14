@@ -13,18 +13,38 @@ import StatusBadge from '../components/StatusBadge'
 
 export function TechniciansPage() {
   const { appState, addTechnician } = useApp()
-  const [form, setForm] = useState({ fullName: '', email: '', password: 'tech123', assignedBuildings: 'building-a' })
+  const allBuildingIds = appState.buildings.map((building) => building.id)
+  const [form, setForm] = useState({ fullName: '', email: '', password: 'tech123', assignedBuildings: allBuildingIds.length ? [allBuildingIds[0]] : [] })
   const [message, setMessage] = useState('')
 
   const staff = appState.users.filter((user) => user.role === 'technician')
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    const result = addTechnician({ ...form, assignedBuildings: [form.assignedBuildings] })
+    if (!form.assignedBuildings.length) {
+      setMessage('Please assign at least one building.')
+      return
+    }
+
+    const result = addTechnician({ ...form, assignedBuildings: [...new Set(form.assignedBuildings)] })
     setMessage(result.message)
     if (result.success) {
-      setForm({ fullName: '', email: '', password: 'tech123', assignedBuildings: 'building-a' })
+      setForm({ fullName: '', email: '', password: 'tech123', assignedBuildings: allBuildingIds.length ? [allBuildingIds[0]] : [] })
     }
+  }
+
+  const handleAssignedBuildingsChange = (event) => {
+    const selected = Array.from(event.target.selectedOptions).map((option) => option.value)
+    if (selected.includes('__all__')) {
+      setForm((prev) => ({ ...prev, assignedBuildings: [...allBuildingIds] }))
+      return
+    }
+    setForm((prev) => ({ ...prev, assignedBuildings: selected }))
+  }
+
+  const toggleAllBuildings = () => {
+    const selectAll = form.assignedBuildings.length !== allBuildingIds.length
+    setForm((prev) => ({ ...prev, assignedBuildings: selectAll ? [...allBuildingIds] : [] }))
   }
 
   return (
@@ -74,12 +94,19 @@ export function TechniciansPage() {
               <TextField fullWidth label="Email" type="email" value={form.email} onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))} />
               <TextField fullWidth label="Password" type="password" value={form.password} onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))} />
               <label className="block text-sm font-medium text-slate-700">
-                <span className="mb-2 block">Assigned building</span>
-                <select className="input-base" value={form.assignedBuildings} onChange={(event) => setForm((prev) => ({ ...prev, assignedBuildings: event.target.value }))}>
+                <span className="mb-2 block">Assigned buildings (multi-select)</span>
+                <select className="input-base min-h-[150px]" multiple value={form.assignedBuildings} onChange={handleAssignedBuildingsChange}>
+                  <option value="__all__">All buildings</option>
                   {appState.buildings.map((building) => (
                     <option key={building.id} value={building.id}>{building.name}</option>
                   ))}
                 </select>
+                <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+                  <span>{form.assignedBuildings.length} building(s) selected</span>
+                  <button type="button" className="text-blue-600 hover:text-blue-700" onClick={toggleAllBuildings}>
+                    {form.assignedBuildings.length === allBuildingIds.length ? 'Clear all' : 'Select all'}
+                  </button>
+                </div>
               </label>
               <Button type="submit" variant="contained" fullWidth>
                 Save technician
