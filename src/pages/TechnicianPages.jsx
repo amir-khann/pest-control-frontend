@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useApp } from '../contexts/AppContext'
+import QRCode from 'qrcode'
+import { Html5Qrcode } from 'html5-qrcode'
+import { formatDate, getStatusByRbs, downloadCsv } from './shared'
+import PageHeader from '../components/PageHeader'
+import StatusBadge from '../components/StatusBadge'
+
+export function NewInspectionPage() {
+  const { appState, currentUser, addInspection } = useApp()
+  const [snackbar, setSnackbar] = useState({ open: false, message: '' })
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors },
+  } = useForm({
+    defaultValues: {
+      buildingId: '',
+      floorId: '',
+      rbsId: '',
+      inspectionDate: new Date().toISOString().slice(0, 10),
+      inspectionTime: '08:30',
+      poisonType: 'Rodenticide A',
+      poisonBrand: '',
+      treatmentStatus: 'Completed',
+      cleaningStatus: 'Cleaned',
+      baitCondition: 'Good',
+      rodentActivity: 'No',
+      observations: '',
+      nextInspectionDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      beforePhoto: '',
+      afterPhoto: '',
+    },
+  })
+
+  const selectedBuildingId = watch('buildingId')
+  const selectedFloorId = watch('floorId')
+
+  const buildings = appState.buildings || []
+  const availableFloors = appState.floors.filter((floor) => floor.buildingId === selectedBuildingId)
+  const availableRbs = appState.rbsBoxes.filter((rbs) => rbs.buildingId === selectedBuildingId && rbs.floorId === selectedFloorId)
+
+  const handleBuildingChange = (event) => {
+    const nextBuildingId = event.target.value
+    setValue('buildingId', nextBuildingId)
+    setValue('floorId', '')
+    setValue('rbsId', '')
+  }
+
+  const handleFloorChange = (event) => {
+    const nextFloorId = event.target.value
+    setValue('floorId', nextFloorId)
+    setValue('rbsId', '')
+  }
+
+  const handleFileUpload = (field, event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    const reader = new FileReader()
+    reader.onload = () => setValue(field, reader.result)
+    reader.readAsDataURL(file)
+  }
+
+  const onSubmit = (values, event) => {
+    const action = event.nativeEvent.submitter?.name || 'submit'
+
+    if (!values.buildingId) {
+      setSnackbar({ open: true, message: 'Building is required.' })
+      return
+    }
+
+    if (!values.floorId) {
+      setSnackbar({ open: true, message: 'Floor is required.' })
+      return
+    }
+
+    if (!values.rbsId) {
+      setSnackbar({ open: true, message: 'RBS box is required.' })
+      return
+    }
+
+    if (!values.inspectionDate) {
+      setSnackbar({ open: true, message: 'Inspection date is required.' })
+      return
+    }
+
+    if (['Completed', 'Pending'].includes(values.treatmentStatus) && !values.poisonType) {
+      setSnackbar({ open: true, message: 'Poison type is required when treatment is performed.' })
+      return
+    }
+
+    if (!values.cleaningStatus) {
+      setSnackbar({ open: true, message: 'Cleaning status is required.' })
+      return
+    }
+
+    const inspection = {
+      buildingId: values.buildingId,
+      floorId: values.floorId,
+      rbsId: values.rbsId,
+      technicianId: currentUser.id,
+      technicianName: currentUser.fullName,
+      inspectionDate: values.inspectionDate,
+      inspectionTime: values.inspectionTime,
+      poisonType: values.poisonType,
+      poisonBrand: values.poisonBrand || '',
+      treatmentStatus: values.treatmentStatus,
+      cleaningStatus: values.cleaningStatus,
+      baitCondition: values.baitCondition,
+      rodentActivity: values.rodentActivity,
+      observations: values.observations,
+      nextInspectionDate: values.nextInspectionDate,
+      beforePhoto: values.beforePhoto || '',
+      afterPhoto: values.afterPhoto || '',
+      status: action === 'draft' ? 'Draft' : 'Submitted',
+    }
+
+    addInspection(inspection)
+    setSnackbar({ open: true, message: action === 'draft' ? 'Draft saved successfully.' : 'Inspection submitted successfully.' })
+    reset()
+  }
+
+  return (
+    <div>
+      <PageHeader title="New inspection" subtitle="Record inspection, cleaning, and treatment status for a selected RBS station." />
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <Card className="card">
+          <CardContent className="p-5">
+            <h3 className="mb-4 text-lg font-semibold text-slate-900">Location</h3>
+            <div className="grid gap-4 md:grid-cols-3">
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Building name</span>
+                <select
+                  className="input-base"
+                  {...register('buildingId', { required: 'Building is required.' })}
+                  onChange={handleBuildingChange}
+                  value={selectedBuildingId || ''}
+                >
+                  <option value="">Select building</option>
+                  {buildings.map((building) => (
+                    <option key={building.id} value={building.id}>{building.name}</option>
+                  ))}
+                </select>
+                {errors.buildingId && <span className="mt-1 block text-xs text-red-600">{errors.buildingId.message}</span>}
+              </label>
+
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Floor number</span>
+                <select
+                  className="input-base"
+                  {...register('floorId', { required: 'Floor is required.' })}
+                  onChange={handleFloorChange}
+                  value={selectedFloorId || ''}
+                >
+                  <option value="">Select floor</option>
+                  {availableFloors.map((floor) => (
+                    <option key={floor.id} value={floor.id}>{floor.floorName}</option>
+                  ))}
+                </select>
+                {errors.floorId && <span className="mt-1 block text-xs text-red-600">{errors.floorId.message}</span>}
+              </label>
+
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">RBS box ID</span>
+                <select
+                  className="input-base"
+                  {...register('rbsId', { required: 'RBS box is required.' })}
+                  onChange={(event) => setValue('rbsId', event.target.value)}
+                  value={watch('rbsId') || ''}
+                >
+                  <option value="">Select RBS</option>
+                  {availableRbs.map((rbs) => (
+                    <option key={rbs.id} value={rbs.id}>{rbs.rbsCode}</option>
+                  ))}
+                </select>
+                {errors.rbsId && <span className="mt-1 block text-xs text-red-600">{errors.rbsId.message}</span>}
+              </label>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="card">
+          <CardContent className="p-5">
+            <h3 className="mb-4 text-lg font-semibold text-slate-900">Inspection details</h3>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <TextField label="Technician name" value={currentUser.fullName} InputProps={{ readOnly: true }} />
+              <TextField label="Inspection date" type="date" {...register('inspectionDate', { required: 'Inspection date is required.' })} InputLabelProps={{ shrink: true }} error={Boolean(errors.inspectionDate)} helperText={errors.inspectionDate?.message} />
+              <TextField label="Inspection time" type="time" {...register('inspectionTime')} InputLabelProps={{ shrink: true }} />
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Poison type</span>
+                <select className="input-base" {...register('poisonType')}>
+                  <option value="">Select poison type</option>
+                  <option value="Rodenticide A">Rodenticide A</option>
+                  <option value="Rodenticide B">Rodenticide B</option>
+                  <option value="Rodenticide C">Rodenticide C</option>
+                  <option value="Not Required">Not Required</option>
+                </select>
+              </label>
+              <TextField label="Poison / bait brand" {...register('poisonBrand')} />
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Treatment status</span>
+                <select className="input-base" {...register('treatmentStatus')}>
+                  <option value="Completed">Completed</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Not Required">Not Required</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Cleaning status</span>
+                <select className="input-base" {...register('cleaningStatus', { required: 'Cleaning status is required.' })}>
+                  <option value="">Select status</option>
+                  <option value="Cleaned">Cleaned</option>
+                  <option value="Not Cleaned">Not Cleaned</option>
+                </select>
+                {errors.cleaningStatus && <span className="mt-1 block text-xs text-red-600">{errors.cleaningStatus.message}</span>}
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Bait condition</span>
+                <select className="input-base" {...register('baitCondition')}>
+                  <option value="Good">Good</option>
+                  <option value="Consumed">Consumed</option>
+                  <option value="Damaged">Damaged</option>
+                  <option value="Expired">Expired</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Rodent activity</span>
+                <select className="input-base" {...register('rodentActivity')}>
+                  <option value="No">No</option>
+                  <option value="Low">Low</option>
+                  <option value="Moderate">Moderate</option>
+                  <option value="High">High</option>
+                </select>
+              </label>
+              <TextField label="Next inspection date" type="date" {...register('nextInspectionDate')} InputLabelProps={{ shrink: true }} />
+            </div>
+            <div className="mt-4">
+              <TextField fullWidth label="Observations / comments" multiline minRows={4} {...register('observations')} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="card">
+          <CardContent className="p-5">
+            <h3 className="mb-4 text-lg font-semibold text-slate-900">Attachments</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                <label className="mb-2 block text-sm font-medium text-slate-700">Before-treatment photo</label>
+                <input type="file" accept="image/*" onChange={(event) => handleFileUpload('beforePhoto', event)} className="block w-full text-sm text-slate-600" />
+              </div>
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                <label className="mb-2 block text-sm font-medium text-slate-700">After-treatment photo</label>
+                <input type="file" accept="image/*" onChange={(event) => handleFileUpload('afterPhoto', event)} className="block w-full text-sm text-slate-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" name="draft" variant="outlined" size="large">Save as Draft</Button>
+          <Button type="submit" name="submit" variant="contained" size="large">Submit Inspection</Button>
+        </div>
+      </form>
+
+      <Snackbar open={snackbar.open} autoHideDuration={3000} onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+        <Alert severity="success" onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))}>{snackbar.message}</Alert>
+      </Snackbar>
+    </div>
+  )
+}
+export function MyInspectionsPage() {
+  const { appState, currentUser } = useApp()
+  const rows = appState.inspections.filter((inspection) => inspection.technicianId === currentUser.id)
+
+  return (
+    <div>
+      <PageHeader title="My inspections" subtitle="Track your submitted and draft inspection records." />
+
+      <TableContainer component={Paper} className="card">
+        <Table>
+          <TableHead>
+            <TableRow className="bg-slate-50">
+              <TableCell>Building</TableCell>
+              <TableCell>Floor</TableCell>
+              <TableCell>RBS ID</TableCell>
+              <TableCell>Technician</TableCell>
+              <TableCell>Inspection date</TableCell>
+              <TableCell>Poison type</TableCell>
+              <TableCell>Treatment</TableCell>
+              <TableCell>Cleaning</TableCell>
+              <TableCell>Next inspection</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Actions</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((inspection) => {
+              const building = appState.buildings.find((item) => item.id === inspection.buildingId)
+              const floor = appState.floors.find((item) => item.id === inspection.floorId)
+              const rbs = appState.rbsBoxes.find((item) => item.id === inspection.rbsId)
+              return (
+                <TableRow key={inspection.id} hover>
+                  <TableCell>{building?.name || '—'}</TableCell>
+                  <TableCell>{floor?.floorName || '—'}</TableCell>
+                  <TableCell>{rbs?.rbsCode || inspection.rbsId}</TableCell>
+                  <TableCell>{inspection.technicianName}</TableCell>
+                  <TableCell>{formatDate(inspection.inspectionDate)}</TableCell>
+                  <TableCell>{inspection.poisonType}</TableCell>
+                  <TableCell>{inspection.treatmentStatus}</TableCell>
+                  <TableCell>{inspection.cleaningStatus}</TableCell>
+                  <TableCell>{formatDate(inspection.nextInspectionDate)}</TableCell>
+                  <TableCell>
+                    <StatusBadge label={inspection.status || 'Submitted'} tone={inspection.status === 'Draft' ? 'yellow' : 'green'} />
+                  </TableCell>
+                  <TableCell>
+                    <Link to={`/rbs/${inspection.rbsId}`} className="text-blue-600 hover:text-blue-700">
+                      View
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </div>
+  )
+}
+export function AssignedBuildingsPage() {
+  const { appState, currentUser, addRbs } = useApp()
+  const assignedBuildings = appState.buildings.filter((building) => currentUser.assignedBuildings.includes(building.id))
+  const [buildingId, setBuildingId] = useState(assignedBuildings[0]?.id || '')
+  const [floorId, setFloorId] = useState('')
+  const [rbsCode, setRbsCode] = useState('')
+  const [installationDate, setInstallationDate] = useState(new Date().toISOString().slice(0, 10))
+  const [message, setMessage] = useState('')
+
+  const floors = appState.floors.filter((floor) => floor.buildingId === buildingId)
+  const selectedBuilding = assignedBuildings.find((building) => building.id === buildingId)
+  const stationCount = appState.rbsBoxes.filter((rbs) => rbs.buildingId === buildingId).length
+
+  const installRbs = (event) => {
+    event.preventDefault()
+
+    if (!buildingId || !floorId || !rbsCode.trim()) {
+      setMessage('Building, floor, and RBS code are required.')
+      return
+    }
+
+    const result = addRbs({
+      buildingId,
+      floorId,
+      rbsCode,
+      installationDate,
+    })
+
+    setMessage(result.message)
+    if (result.success) setRbsCode('')
+  }
+
+  return (
+    <div>
+      <PageHeader title="Assigned buildings" subtitle="Install RBS stations only within your assigned buildings." />
+
+      <div className="grid gap-6 xl:grid-cols-[1fr_0.75fr]">
+        <div className="space-y-4">
+          {assignedBuildings.map((building) => {
+            const buildingFloors = appState.floors.filter((floor) => floor.buildingId === building.id)
+            const buildingRbs = appState.rbsBoxes.filter((rbs) => rbs.buildingId === building.id)
+
+            return (
+              <Card key={building.id} className="card">
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <Building2 className="text-blue-600" size={22} />
+                      <div>
+                        <h3 className="text-lg font-semibold text-slate-900">{building.name}</h3>
+                        <p className="text-sm text-slate-500">{building.buildingCode}</p>
+                      </div>
+                    </div>
+                    <StatusBadge label="Assigned" tone="green" />
+                  </div>
+                  <p className="mt-4 text-sm text-slate-600">{building.address}</p>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-slate-50 p-3">
+                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Floors</p>
+                      <p className="mt-2 text-2xl font-bold text-slate-900">{buildingFloors.length}</p>
+                    </div>
+                    <div className="rounded-2xl bg-slate-50 p-3">
+                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">RBS stations</p>
+                      <p className="mt-2 text-2xl font-bold text-slate-900">{buildingRbs.length}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+
+        <Card className="card h-fit">
+          <CardContent className="p-5">
+            <h3 className="mb-1 text-lg font-semibold text-slate-900">Install new RBS</h3>
+            <p className="mb-4 text-sm text-slate-500">Create a station within an assigned building and floor.</p>
+
+            {message && <Alert severity="info" className="mb-4" onClose={() => setMessage('')}>{message}</Alert>}
+
+            <form onSubmit={installRbs} className="space-y-4">
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Building</span>
+                <select
+                  className="input-base"
+                  value={buildingId}
+                  onChange={(event) => {
+                    setBuildingId(event.target.value)
+                    setFloorId('')
+                  }}
+                >
+                  {assignedBuildings.map((building) => (
+                    <option key={building.id} value={building.id}>{building.name}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Floor</span>
+                <select className="input-base" value={floorId} onChange={(event) => setFloorId(event.target.value)}>
+                  <option value="">Select floor</option>
+                  {floors.map((floor) => (
+                    <option key={floor.id} value={floor.id}>{floor.floorName}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">RBS code</span>
+                <input
+                  className="input-base"
+                  value={rbsCode}
+                  onChange={(event) => setRbsCode(event.target.value)}
+                  placeholder="Example: RBS-03"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Installation date</span>
+                <input
+                  className="input-base"
+                  type="date"
+                  value={installationDate}
+                  onChange={(event) => setInstallationDate(event.target.value)}
+                />
+              </label>
+
+              <div className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-800">
+                Installing in <strong>{selectedBuilding?.name || 'selected building'}</strong>. Current station count: <strong>{stationCount}</strong>
+              </div>
+
+              <Button type="submit" variant="contained" fullWidth startIcon={<Plus size={16} />}>
+                Install RBS
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
+export function ProfilePage() {
+  const { currentUser } = useApp()
+
+  return (
+    <div>
+      <PageHeader title="Profile" subtitle="Technician profile and account summary." />
+      <Card className="card max-w-xl">
+        <CardContent className="p-6">
+          <div className="flex items-center gap-4">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+              <UserCircle2 size={32} />
+            </div>
+            <div>
+              <h3 className="text-2xl font-bold text-slate-900">{currentUser.fullName}</h3>
+              <p className="text-sm text-slate-500">{currentUser.role}</p>
+            </div>
+          </div>
+          <div className="mt-6 space-y-3 text-sm text-slate-600">
+            <p><span className="font-medium text-slate-800">Email:</span> {currentUser.email}</p>
+            <p><span className="font-medium text-slate-800">Role:</span> {currentUser.role}</p>
+            <p><span className="font-medium text-slate-800">Assigned buildings:</span> {currentUser.assignedBuildings.length}</p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
