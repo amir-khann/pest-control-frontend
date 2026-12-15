@@ -55,6 +55,7 @@ const clientNavigation = [
   { label: 'Sites & Buildings', path: '/client-locations', icon: Building2 },
   { label: 'Trap Locations', path: '/floor-maps', icon: Map },
   { label: 'Service Activities', path: '/client-services', icon: ClipboardCheck },
+  { label: 'Inspection Records', path: '/records', icon: FileText },
   { label: 'Service History', path: '/history', icon: ClipboardList },
   { label: 'Reports', path: '/reports', icon: BarChart3 },
 ]

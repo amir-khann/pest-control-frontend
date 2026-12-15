@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
@@ -10,9 +10,10 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { formatDate, getStatusByRbs, downloadCsv } from './shared'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
+import { getInspectionsApi } from '../services/api'
 
 export function RecordsPage() {
-  const { appState } = useApp()
+  const { appState, currentUser } = useApp()
   const [buildingFilter, setBuildingFilter] = useState('all')
   const [rbsFilter, setRbsFilter] = useState('all')
   const [technicianFilter, setTechnicianFilter] = useState('all')
@@ -20,11 +21,42 @@ export function RecordsPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
+  const [expanded, setExpanded] = useState({})
+  const [clientRecords, setClientRecords] = useState([])
+  const [clientError, setClientError] = useState('')
+  const [clientLoading, setClientLoading] = useState(false)
+  const [reportBusy, setReportBusy] = useState(false)
+  const [reportNotice, setReportNotice] = useState(null)
+  const isClient = ['client_admin', 'client_viewer'].includes(currentUser.role)
+
+  useEffect(() => {
+    if (!isClient) return
+    let active = true
+    setClientRecords([])
+    setClientError('')
+    setClientLoading(true)
+    getInspectionsApi().then((records) => {
+      if (!Array.isArray(records)) throw new Error('Invalid inspection data')
+      if (active) setClientRecords(records)
+    }).catch(() => {
+      if (active) setClientError('Unable to load inspection records. Please check your connection and sign in again.')
+    }).finally(() => { if (active) setClientLoading(false) })
+    return () => { active = false }
+  }, [isClient, currentUser.id])
+
+  const inspections = isClient ? clientRecords : appState.inspections
 
   const rowsPerPage = 6
 
-  const filteredRecords = useMemo(() => {
-    return appState.inspections.filter((inspection) => {
+  const filteredGroups = useMemo(() => {
+    const groups = new globalThis.Map()
+    for (const inspection of inspections) {
+      if (isClient && inspection.status !== 'Submitted') continue
+      const key = inspection.floorInspectionId || inspection.id
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(inspection)
+    }
+    const matchesFilters = (inspection) => {
       const building = appState.buildings.find((item) => item.id === inspection.buildingId)
       const matchesBuilding = buildingFilter === 'all' || building?.id === buildingFilter
       const matchesRbs = rbsFilter === 'all' || inspection.rbsId === rbsFilter
@@ -34,11 +66,15 @@ export function RecordsPage() {
       const matchesDateTo = !dateTo || inspection.inspectionDate <= dateTo
 
       return matchesBuilding && matchesRbs && matchesTechnician && matchesStatus && matchesDateFrom && matchesDateTo
-    })
-  }, [appState, buildingFilter, rbsFilter, technicianFilter, statusFilter, dateFrom, dateTo])
+    }
+    return [...groups.entries()].filter(([, inspections]) => inspections.some(matchesFilters)).map(([id, inspections]) => ({ id, inspections }))
+  }, [appState, inspections, isClient, buildingFilter, rbsFilter, technicianFilter, statusFilter, dateFrom, dateTo])
 
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / rowsPerPage))
-  const visibleRows = filteredRecords.slice((page - 1) * rowsPerPage, page * rowsPerPage)
+  const filteredRecords = filteredGroups.flatMap((group) => group.inspections)
+  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / rowsPerPage))
+  const visibleRows = filteredGroups.slice((page - 1) * rowsPerPage, page * rowsPerPage)
+
+  useEffect(() => { setPage(1) }, [buildingFilter, rbsFilter, technicianFilter, statusFilter, dateFrom, dateTo])
 
   const exportRecords = () => {
     const exportRows = filteredRecords.map((inspection) => ({
@@ -82,23 +118,39 @@ export function RecordsPage() {
     URL.revokeObjectURL(url)
   }
 
-  const exportPdf = () => {
-    window.print()
+  const exportPdf = async (records, filename) => {
+    setReportBusy(true)
+    setReportNotice(null)
+    try {
+      const { createInspectionReport } = await import('../utils/inspectionReport')
+      const { doc, unavailablePhotos } = await createInspectionReport(records, appState)
+      doc.save(filename)
+      if (unavailablePhotos) {
+        setReportNotice({ severity: 'warning', message: `Report downloaded, but ${unavailablePhotos} photo(s) could not be loaded and are marked unavailable.` })
+      }
+    } catch (error) {
+      setReportNotice({ severity: 'error', message: error.message || 'Unable to generate the report.' })
+    } finally {
+      setReportBusy(false)
+    }
   }
 
   return (
     <div>
       <PageHeader
-        title="RBS Inspection Records"
-        subtitle="Search, filter, and export all inspections across the fleet."
+        title="Inspection Records"
+        subtitle="Filter inspections and download a detailed PDF report with photos. CSV and Excel contain data only."
         actions={
           <div className="flex gap-2">
             <Button variant="outlined" startIcon={<Download size={16} />} onClick={exportRecords}>Export CSV</Button>
             <Button variant="outlined" onClick={exportExcel}>Export Excel</Button>
-            <Button variant="contained" onClick={exportPdf}>Export PDF</Button>
+            <Button variant="contained" disabled={reportBusy || clientLoading || !!clientError || !filteredRecords.length} onClick={() => exportPdf(filteredRecords, 'halasco-inspection-report.pdf')}>{reportBusy ? 'Preparing PDF…' : 'Download PDF with photos'}</Button>
           </div>
         }
       />
+      {clientError && <Alert severity="error" className="mb-4">{clientError}</Alert>}
+      {reportNotice && <Alert severity={reportNotice.severity} className="mb-4" onClose={() => setReportNotice(null)}>{reportNotice.message}</Alert>}
+      {clientLoading && <p className="mb-4 text-sm text-slate-500">Loading inspection records…</p>}
 
       <Card className="card mb-6">
         <CardContent className="p-5">
@@ -125,8 +177,8 @@ export function RecordsPage() {
               <span className="mb-2 block">Technician</span>
               <select className="input-base" value={technicianFilter} onChange={(event) => setTechnicianFilter(event.target.value)}>
                 <option value="all">All technicians</option>
-                {appState.users.filter((user) => user.role === 'technician').map((user) => (
-                  <option key={user.id} value={user.id}>{user.fullName}</option>
+                {[...new globalThis.Map(inspections.filter((item) => item.technicianId && item.technicianName).map((item) => [item.technicianId, item.technicianName])).entries()].map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
                 ))}
               </select>
             </label>
@@ -171,32 +223,48 @@ export function RecordsPage() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {visibleRows.map((inspection) => {
+            {visibleRows.map(({ id, inspections }) => {
+              const inspection = inspections[0]
+              const isFloor = Boolean(inspection.floorInspectionId)
+              const aggregate = (field) => {
+                const values = [...new Set(inspections.map((item) => item[field]).filter(Boolean))]
+                return values.length > 1 ? 'Mixed' : values[0] || '—'
+              }
               const building = appState.buildings.find((item) => item.id === inspection.buildingId)
               const floor = appState.floors.find((item) => item.id === inspection.floorId)
               const rbs = appState.rbsBoxes.find((item) => item.id === inspection.rbsId)
               return (
-                <TableRow key={inspection.id} hover>
+                <Fragment key={id}><TableRow hover>
                   <TableCell>{building?.name || '—'}</TableCell>
                   <TableCell>{floor?.floorName || '—'}</TableCell>
-                  <TableCell>{rbs?.rbsCode || inspection.rbsId}</TableCell>
+                  <TableCell>{isFloor ? `Floor inspection (${inspections.length} devices)` : (rbs?.rbsCode || inspection.rbsId)}</TableCell>
                   <TableCell>{inspection.technicianName}</TableCell>
                   <TableCell>{formatDate(inspection.inspectionDate)}</TableCell>
                   <TableCell>{inspection.poisonType}</TableCell>
-                  <TableCell>{inspection.treatmentStatus}</TableCell>
-                  <TableCell>{inspection.cleaningStatus}</TableCell>
+                  <TableCell>{aggregate('treatmentStatus')}</TableCell>
+                  <TableCell>{aggregate('cleaningStatus')}</TableCell>
                   <TableCell>{formatDate(inspection.nextInspectionDate)}</TableCell>
                   <TableCell>
                     <StatusBadge label={inspection.status || 'Submitted'} tone={inspection.status === 'Draft' ? 'yellow' : 'green'} />
                   </TableCell>
                   <TableCell>
-                    <Link to={`/rbs/${inspection.rbsId}`} className="text-blue-600 hover:text-blue-700">
+                    {isFloor ? <Button size="small" aria-expanded={Boolean(expanded[id])} onClick={() => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }))}>{expanded[id] ? 'Hide devices' : 'View devices'}</Button> : <Link to={`/rbs/${inspection.rbsId}`} className="text-blue-600 hover:text-blue-700">
                       View
-                    </Link>
+                    </Link>}
+                    <Button size="small" disabled={reportBusy} onClick={() => exportPdf(inspections, `halasco-inspection-${String(id).replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`)}>Download report</Button>
                   </TableCell>
                 </TableRow>
+                {isFloor && expanded[id] && <TableRow><TableCell colSpan={11}>
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <h3 className="mb-3 font-semibold">Device inspection results</h3>
+                    <div className="overflow-x-auto"><Table size="small"><TableHead><TableRow><TableCell>Device</TableCell><TableCell>Treatment</TableCell><TableCell>Cleaning</TableCell><TableCell>Bait condition</TableCell><TableCell>Activity</TableCell><TableCell>Observations</TableCell></TableRow></TableHead><TableBody>
+                      {inspections.map((item) => <TableRow key={item.id}><TableCell>{appState.rbsBoxes.find((device) => device.id === item.rbsId)?.rbsCode || item.rbsId}</TableCell><TableCell>{item.treatmentStatus}</TableCell><TableCell>{item.cleaningStatus}</TableCell><TableCell>{item.baitCondition}</TableCell><TableCell>{item.rodentActivity}</TableCell><TableCell>{item.observations || '—'}</TableCell></TableRow>)}
+                    </TableBody></Table></div>
+                  </div>
+                </TableCell></TableRow>}</Fragment>
               )
             })}
+            {!clientLoading && !clientError && visibleRows.length === 0 && <TableRow><TableCell colSpan={11} align="center">No inspection records found.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>

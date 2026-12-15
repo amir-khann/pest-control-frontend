@@ -159,7 +159,7 @@ export function ReportsPage() {
 
   return (
     <div>
-      <PageHeader title="Reports & alerts" subtitle="Operational signals for overdue, upcoming, and non-compliant stations." />
+      <PageHeader title="Reports & alerts" subtitle="Operational signals for overdue, upcoming, and non-compliant stations." actions={<Button component={Link} to="/records" variant="contained" startIcon={<Download size={16} />}>Download inspection reports</Button>} />
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="card">
           <CardContent className="p-5">

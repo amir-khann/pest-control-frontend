@@ -16,6 +16,7 @@
     "@mui/material": "^9.5.0",
     "axios": "^1.21.1",
     "html5-qrcode": "^2.3.9",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.74.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
