@@ -53,10 +53,24 @@ export function TrapsPage() {
   const { appState, currentUser, updateRbs, deleteRbs } = useApp()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [companyFilter, setCompanyFilter] = useState('all')
+  const [floorFilter, setFloorFilter] = useState('all')
   const [editingRbs, setEditingRbs] = useState(null)
   const [editForm, setEditForm] = useState({ rbsCode: '', type: '', targetPest: '', location: '', captureResult: '', status: 'active' })
   const [notice, setNotice] = useState(null)
-  const traps = appState.rbsBoxes.filter((rbs) => `${rbs.rbsCode} ${rbs.location || ''}`.toLowerCase().includes(search.toLowerCase()) && (status === 'all' || rbs.status === status))
+
+  const filteredBuildingIds = appState.buildings
+    .filter((building) => companyFilter === 'all' || building.clientId === companyFilter)
+    .map((building) => building.id)
+  const filteredFloors = appState.floors.filter((floor) => filteredBuildingIds.includes(floor.buildingId))
+  const traps = appState.rbsBoxes.filter((rbs) => {
+    const building = appState.buildings.find((item) => item.id === rbs.buildingId)
+    const matchesSearch = `${rbs.rbsCode} ${rbs.location || ''}`.toLowerCase().includes(search.toLowerCase())
+    const matchesStatus = status === 'all' || rbs.status === status
+    const matchesCompany = companyFilter === 'all' || building?.clientId === companyFilter
+    const matchesFloor = floorFilter === 'all' || rbs.floorId === floorFilter
+    return matchesSearch && matchesStatus && matchesCompany && matchesFloor
+  })
 
   const openEdit = (rbs) => {
     setEditingRbs(rbs)
@@ -87,7 +101,12 @@ export function TrapsPage() {
   return <div>
     <PageHeader title="Traps & assets" subtitle="Search, edit, remove, and monitor the trap lifecycle." />
     {notice && <Alert severity={notice.severity} className="mb-4" onClose={() => setNotice(null)}>{notice.message}</Alert>}
-    <Card className="card mb-6"><CardContent className="p-5"><div className="grid gap-3 md:grid-cols-2"><TextField label="Search by ID or location" value={search} onChange={(event) => setSearch(event.target.value)}/><label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label></div></CardContent></Card>
+    <Card className="card mb-6"><CardContent className="p-5"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <TextField label="Search by ID or location" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <label className="block text-sm"><span className="mb-2 block">Company</span><select className="input-base" value={companyFilter} onChange={(event) => { setCompanyFilter(event.target.value); setFloorFilter('all') }}><option value="all">All companies</option>{appState.clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
+      <label className="block text-sm"><span className="mb-2 block">Floor</span><select className="input-base" value={floorFilter} onChange={(event) => setFloorFilter(event.target.value)}><option value="all">All floors</option>{filteredFloors.map((floor) => <option key={floor.id} value={floor.id}>{floor.floorName}</option>)}</select></label>
+      <label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label>
+    </div></CardContent></Card>
     <TableContainer component={Paper} className="card"><Table><TableHead><TableRow><TableCell>Asset / Trap ID</TableCell><TableCell>Type</TableCell><TableCell>Target pest</TableCell><TableCell>Location</TableCell><TableCell>Capture result</TableCell><TableCell>Service date</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{traps.map((rbs) => { const building = appState.buildings.find((item) => item.id === rbs.buildingId); const latest = [...appState.inspections].filter((item) => item.rbsId === rbs.id).sort((a,b) => new Date(b.inspectionDate) - new Date(a.inspectionDate))[0]; return <TableRow key={rbs.id}><TableCell className="font-semibold">{rbs.rbsCode}</TableCell><TableCell>{rbs.type || 'Rodent Station'}</TableCell><TableCell>{rbs.targetPest || 'Rodents'}</TableCell><TableCell>{building?.name || '—'}<br/><span className="text-xs text-slate-500">{rbs.location || 'Unassigned location'}</span></TableCell><TableCell>{rbs.captureResult || 'No capture'}</TableCell><TableCell>{latest ? formatDate(latest.inspectionDate) : '—'}</TableCell><TableCell><select className="input-base py-2" value={rbs.status || 'active'} onChange={(event) => updateRbs(rbs.id, { status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></TableCell><TableCell align="right"><div className="flex justify-end gap-2"><Button size="small" variant="outlined" onClick={() => openEdit(rbs)}>Edit</Button>{currentUser.role === 'admin' && <Button size="small" color="error" variant="outlined" onClick={() => removeRbs(rbs)}>Remove</Button>}</div></TableCell></TableRow> })}</TableBody></Table></TableContainer>
     <Dialog open={Boolean(editingRbs)} onClose={() => setEditingRbs(null)} fullWidth maxWidth="sm"><DialogTitle>Edit RBS station</DialogTitle><form onSubmit={saveEdit}><DialogContent><div className="grid gap-3 pt-2 sm:grid-cols-2"><TextField label="RBS code" required value={editForm.rbsCode} onChange={(event) => setEditForm((prev) => ({ ...prev, rbsCode: event.target.value }))}/><TextField label="Type" value={editForm.type} onChange={(event) => setEditForm((prev) => ({ ...prev, type: event.target.value }))}/><TextField label="Target pest" value={editForm.targetPest} onChange={(event) => setEditForm((prev) => ({ ...prev, targetPest: event.target.value }))}/><TextField label="Location" value={editForm.location} onChange={(event) => setEditForm((prev) => ({ ...prev, location: event.target.value }))}/><TextField label="Capture result" value={editForm.captureResult} onChange={(event) => setEditForm((prev) => ({ ...prev, captureResult: event.target.value }))}/><label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={editForm.status} onChange={(event) => setEditForm((prev) => ({ ...prev, status: event.target.value }))}><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label></div></DialogContent><DialogActions><Button onClick={() => setEditingRbs(null)}>Cancel</Button><Button type="submit" variant="contained">Save changes</Button></DialogActions></form></Dialog>
   </div>

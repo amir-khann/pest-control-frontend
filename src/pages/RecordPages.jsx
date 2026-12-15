@@ -53,7 +53,15 @@ export function RecordsPage() {
     const groups = new globalThis.Map()
     for (const inspection of inspections) {
       if (isClient && inspection.status !== 'Submitted') continue
-      const key = inspection.floorInspectionId || inspection.id
+      const legacyFloorKey = [
+        inspection.buildingId || '',
+        inspection.floorId || '',
+        inspection.inspectionDate || '',
+        inspection.inspectionTime || '',
+        inspection.technicianId || '',
+        inspection.status || '',
+      ].join('|')
+      const key = inspection.floorInspectionId || (inspection.floorId ? `floor-record|${legacyFloorKey}` : inspection.id)
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(inspection)
     }
@@ -241,7 +249,7 @@ export function RecordsPage() {
           <TableBody>
             {visibleRows.map(({ id, inspections }) => {
               const inspection = inspections[0]
-              const isFloor = Boolean(inspection.floorInspectionId)
+              const isFloor = Boolean(inspection.floorInspectionId) || String(id).startsWith('floor-record|') || inspections.length > 1
               const aggregate = (field) => {
                 const values = [...new Set(inspections.map((item) => item[field]).filter(Boolean))]
                 return values.length > 1 ? 'Mixed' : values[0] || '—'
