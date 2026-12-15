@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { Button, Card, CardContent, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Card, CardContent, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { BriefcaseBusiness, Building2, Map, QrCode } from 'lucide-react'
 import QRCode from 'qrcode'
 import { Html5Qrcode } from 'html5-qrcode'
@@ -7,6 +7,7 @@ import { useApp } from '../contexts/AppContext'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import PrintDeviceLabel, { deviceInspectionUrl } from '../components/PrintDeviceLabel'
+import { getBuildingsApi, getFloorsApi, getTrapsApi } from '../services/api'
 import { formatDate } from './shared'
 
 export function ClientsPage() {
@@ -27,14 +28,106 @@ export function TrapsPage() {
 }
 
 export function QrManagementPage() {
-  const { appState } = useApp()
   const [message, setMessage] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [buildingId, setBuildingId] = useState('')
+  const [floorId, setFloorId] = useState('')
+  const [locationData, setLocationData] = useState({ buildings: [], floors: [], devices: [] })
+  const [loadingLocations, setLoadingLocations] = useState(true)
+  const [locationError, setLocationError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const scannerRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    setLoadingLocations(true)
+    setLocationError('')
+    Promise.all([getBuildingsApi(), getFloorsApi(), getTrapsApi()])
+      .then(([buildings, floors, devices]) => {
+        if (![buildings, floors, devices].every(Array.isArray)) throw new Error('Invalid data returned by the server.')
+        if (active) setLocationData({ buildings, floors, devices })
+      })
+      .catch(() => {
+        if (active) {
+          setLocationData({ buildings: [], floors: [], devices: [] })
+          setLocationError('Unable to load buildings, floors and devices. Check your connection and sign-in, then retry.')
+        }
+      })
+      .finally(() => { if (active) setLoadingLocations(false) })
+    return () => { active = false }
+  }, [retryCount])
+
+  const availableFloors = locationData.floors.filter((floor) => floor.buildingId === buildingId)
+  const filteredDevices = locationData.devices.filter((device) =>
+    (!buildingId || device.buildingId === buildingId) && (!floorId || device.floorId === floorId),
+  )
+  const buildingsById = new globalThis.Map(locationData.buildings.map((building) => [building.id, building]))
+  const floorsById = new globalThis.Map(locationData.floors.map((floor) => [floor.id, floor]))
+
   const downloadQr = async (rbs) => { const url = await QRCode.toDataURL(deviceInspectionUrl(rbs.id), { width: 320 }); const link = document.createElement('a'); link.href = url; link.download = `${rbs.rbsCode}.png`; link.click(); setMessage(`${rbs.rbsCode} QR code downloaded.`) }
   const startScanner = async () => { try { const scanner = new Html5Qrcode('qr-reader'); scannerRef.current = scanner; await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 }, (decodedText) => { setMessage(`QR detected: ${decodedText}`); scanner.stop().catch(() => {}); setScanning(false) }); setScanning(true) } catch { setMessage('Camera access is unavailable. QR download remains available.') } }
   const stopScanner = async () => { if (scannerRef.current) await scannerRef.current.stop().catch(() => {}); setScanning(false) }
-  return <div><PageHeader title="QR management" subtitle="Download or print labels for installed devices."/> {message && <p className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">{message}</p>}<div className="grid gap-6 lg:grid-cols-[1fr_360px]"><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Trap QR codes</h3><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{appState.rbsBoxes.map((rbs) => { const building = appState.buildings.find((item) => item.id === rbs.buildingId); const floor = appState.floors.find((item) => item.id === rbs.floorId); return <Card key={rbs.id} variant="outlined"><CardContent className="p-4"><div className="flex items-center gap-3"><QrCode className="text-blue-600"/><h3 className="font-semibold">{rbs.rbsCode}</h3></div><p className="mt-2 text-sm text-slate-500">{building?.name || 'Unknown building'} · {floor?.floorName || 'Unknown floor'}</p><div className="mt-4 flex flex-wrap gap-2"><Button size="small" variant="outlined" onClick={() => downloadQr(rbs)}>Download QR</Button><PrintDeviceLabel device={rbs} building={building} floor={floor} size="small" variant="contained" /></div></CardContent></Card> })}</div></CardContent></Card><Card className="card h-fit"><CardContent className="p-5"><h3 className="mb-4 font-semibold">QR scanner demo</h3><div id="qr-reader" className="min-h-64 rounded-xl bg-slate-100"/><div className="mt-4">{scanning ? <Button variant="outlined" color="error" onClick={stopScanner}>Stop camera</Button> : <Button variant="contained" onClick={startScanner}>Start camera</Button>}</div></CardContent></Card></div></div>
+
+  return (
+    <div>
+      <PageHeader title="QR management" subtitle="Download or print labels for installed devices." />
+      {message && <p className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">{message}</p>}
+      {locationError && <Alert severity="error" className="mb-4" action={<Button color="inherit" size="small" onClick={() => setRetryCount((count) => count + 1)}>Retry</Button>}>{locationError}</Alert>}
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <Card className="card">
+          <CardContent className="p-5">
+            <h3 className="mb-4 font-semibold">Trap QR codes</h3>
+            <div className="mb-5 grid gap-4 sm:grid-cols-2">
+              <label htmlFor="qr-building-filter" className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Building</span>
+                <select id="qr-building-filter" className="input-base" value={buildingId} disabled={loadingLocations || !!locationError} onChange={(event) => { setBuildingId(event.target.value); setFloorId('') }}>
+                  <option value="">All buildings</option>
+                  {locationData.buildings.map((building) => <option key={building.id} value={building.id}>{building.name}</option>)}
+                </select>
+              </label>
+              <label htmlFor="qr-floor-filter" className="block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Floor</span>
+                <select id="qr-floor-filter" className="input-base" value={floorId} onChange={(event) => setFloorId(event.target.value)} disabled={!buildingId || loadingLocations || !!locationError}>
+                  <option value="">{buildingId ? 'All floors' : 'Select a building first'}</option>
+                  {availableFloors.map((floor) => <option key={floor.id} value={floor.id}>{floor.floorName || `Floor ${floor.floorNumber}`}</option>)}
+                </select>
+              </label>
+            </div>
+            <p className="mb-4 text-sm text-slate-500" aria-live="polite">{loadingLocations ? 'Loading locations and devices…' : locationError ? 'Location data is unavailable.' : `${filteredDevices.length} ${filteredDevices.length === 1 ? 'device' : 'devices'} found`}</p>
+            {!loadingLocations && !locationError && (filteredDevices.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No devices found for the selected location.</p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredDevices.map((rbs) => {
+                  const building = buildingsById.get(rbs.buildingId)
+                  const floor = floorsById.get(rbs.floorId)
+                  return (
+                    <Card key={rbs.id} variant="outlined">
+                      <CardContent className="p-4">
+                        <div className="flex items-center gap-3"><QrCode className="text-blue-600" /><h3 className="font-semibold">{rbs.rbsCode}</h3></div>
+                        <p className="mt-2 text-sm text-slate-500">{building?.name || 'Unknown building'} · {floor?.floorName || 'Unknown floor'}</p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Button size="small" variant="outlined" onClick={() => downloadQr(rbs)}>Download QR</Button>
+                          <PrintDeviceLabel device={rbs} building={building} floor={floor} size="small" variant="contained" />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+        <Card className="card h-fit">
+          <CardContent className="p-5">
+            <h3 className="mb-4 font-semibold">QR scanner demo</h3>
+            <div id="qr-reader" className="min-h-64 rounded-xl bg-slate-100" />
+            <div className="mt-4">{scanning ? <Button variant="outlined" color="error" onClick={stopScanner}>Stop camera</Button> : <Button variant="contained" onClick={startScanner}>Start camera</Button>}</div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
 }
 
 export function FloorMapsPage() {
