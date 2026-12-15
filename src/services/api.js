@@ -74,6 +74,10 @@ export const createInspectionApi = (payload) => apiRequest('/inspections', {
   method: 'POST',
   body: JSON.stringify(payload),
 })
+export const createFloorInspectionsApi = (payload) => apiRequest('/inspections/floor', {
+  method: 'POST',
+  body: JSON.stringify(payload),
+})
 export const getTasksApi = () => apiRequest('/tasks')
 export const getFloorPlansApi = () => apiRequest('/floor-plans')
 export const getUsersApi = () => apiRequest('/users')

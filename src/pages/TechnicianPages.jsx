@@ -12,10 +12,22 @@ import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import PrintDeviceLabel, { DeviceLabelPreview, deviceInspectionUrl } from '../components/PrintDeviceLabel'
 
+const defaultDeviceInspection = {
+  treatmentStatus: 'Completed',
+  cleaningStatus: 'Cleaned',
+  baitCondition: 'Good',
+  rodentActivity: 'No',
+  observations: '',
+  beforePhoto: '',
+  afterPhoto: '',
+}
+
 export function NewInspectionPage() {
-  const { appState, currentUser, addInspection } = useApp()
+  const { appState, currentUser, addInspection, addFloorInspections } = useApp()
   const location = useLocation()
   const [snackbar, setSnackbar] = useState({ open: false, message: '' })
+  const [floorMode, setFloorMode] = useState(false)
+  const [deviceInspectionValues, setDeviceInspectionValues] = useState({})
   const {
     register,
     handleSubmit,
@@ -51,6 +63,18 @@ export function NewInspectionPage() {
   const availableRbs = appState.rbsBoxes.filter((rbs) => rbs.buildingId === selectedBuildingId && rbs.floorId === selectedFloorId)
 
   useEffect(() => {
+    setDeviceInspectionValues((previous) => {
+      const next = { ...previous }
+      for (const device of availableRbs) {
+        if (!next[device.id]) {
+          next[device.id] = { ...defaultDeviceInspection }
+        }
+      }
+      return next
+    })
+  }, [selectedFloorId, appState.rbsBoxes])
+
+  useEffect(() => {
     const params = new URLSearchParams(location.search)
     const rbsIdFromQr = params.get('rbsId')
     if (!rbsIdFromQr) return
@@ -77,6 +101,23 @@ export function NewInspectionPage() {
     const nextFloorId = event.target.value
     setValue('floorId', nextFloorId)
     setValue('rbsId', '')
+    setDeviceInspectionValues({})
+  }
+
+  const updateDeviceInspection = (deviceId, field, value) => {
+    setDeviceInspectionValues((previous) => ({
+      ...previous,
+      [deviceId]: { ...previous[deviceId], [field]: value },
+    }))
+  }
+
+  const handleDeviceFileUpload = (deviceId, field, event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    const reader = new FileReader()
+    reader.onload = () => updateDeviceInspection(deviceId, field, reader.result)
+    reader.readAsDataURL(file)
   }
 
   const handleFileUpload = (field, event) => {
@@ -101,7 +142,7 @@ export function NewInspectionPage() {
       return
     }
 
-    if (!values.rbsId) {
+    if (!floorMode && !values.rbsId) {
       setSnackbar({ open: true, message: 'RBS box is required.' })
       return
     }
@@ -111,14 +152,26 @@ export function NewInspectionPage() {
       return
     }
 
-    if (['Completed', 'Pending'].includes(values.treatmentStatus) && !values.poisonType) {
-      setSnackbar({ open: true, message: 'Poison type is required when treatment is performed.' })
+    const floorInspections = floorMode
+      ? availableRbs.map((device) => ({ ...defaultDeviceInspection, ...deviceInspectionValues[device.id], rbsId: device.id }))
+      : []
+
+    if (floorMode && !floorInspections.length) {
+      setSnackbar({ open: true, message: 'There are no installed devices on the selected floor.' })
       return
     }
 
-    if (!values.cleaningStatus) {
-      setSnackbar({ open: true, message: 'Cleaning status is required.' })
-      return
+    const inspectionsToValidate = floorMode ? floorInspections : [{ ...values, rbsId: values.rbsId }]
+    for (const inspectionData of inspectionsToValidate) {
+      const deviceName = appState.rbsBoxes.find((device) => device.id === inspectionData.rbsId)?.rbsCode
+      if (['Completed', 'Pending'].includes(inspectionData.treatmentStatus) && !values.poisonType) {
+        setSnackbar({ open: true, message: `Poison type is required when treatment is performed${floorMode ? ` for ${deviceName || 'a device'}` : ''}.` })
+        return
+      }
+      if (!inspectionData.cleaningStatus) {
+        setSnackbar({ open: true, message: `Cleaning status is required${floorMode ? ` for ${deviceName || 'a device'}` : ''}.` })
+        return
+      }
     }
 
     const inspection = {
@@ -142,19 +195,39 @@ export function NewInspectionPage() {
       status: action === 'draft' ? 'Draft' : 'Submitted',
     }
 
-    const result = await addInspection(inspection)
+    const result = floorMode
+      ? await addFloorInspections({
+          buildingId: values.buildingId,
+          floorId: values.floorId,
+          inspectionDate: values.inspectionDate,
+          inspectionTime: values.inspectionTime,
+          poisonType: values.poisonType,
+          poisonBrand: values.poisonBrand || '',
+          nextInspectionDate: values.nextInspectionDate,
+          beforePhoto: values.beforePhoto || '',
+          afterPhoto: values.afterPhoto || '',
+          status: inspection.status,
+          inspections: floorInspections,
+        })
+      : await addInspection(inspection)
     if (!result.success) {
       setSnackbar({ open: true, message: result.message || 'Unable to submit inspection.' })
       return
     }
 
-    setSnackbar({ open: true, message: action === 'draft' ? 'Draft saved successfully.' : result.message })
+    setSnackbar({ open: true, message: action === 'draft' ? (floorMode ? `Draft saved for ${result.inspections.length} devices.` : 'Draft saved successfully.') : result.message })
     reset()
+    if (floorMode) setDeviceInspectionValues({})
   }
 
   return (
     <div>
-      <PageHeader title="New inspection" subtitle="Record inspection, cleaning, and treatment status for a selected RBS station." />
+      <PageHeader title={floorMode ? 'Floor inspection' : 'New inspection'} subtitle={floorMode ? 'Complete an inspection for every installed device on the selected floor.' : 'Record inspection, cleaning, and treatment status for a selected RBS station.'} />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button type="button" variant={!floorMode ? 'contained' : 'outlined'} onClick={() => setFloorMode(false)}>Single device</Button>
+        <Button type="button" variant={floorMode ? 'contained' : 'outlined'} onClick={() => { setFloorMode(true); setValue('rbsId', '') }}>Inspect all devices on floor</Button>
+      </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <Card className="card">
@@ -193,11 +266,11 @@ export function NewInspectionPage() {
                 {errors.floorId && <span className="mt-1 block text-xs text-red-600">{errors.floorId.message}</span>}
               </label>
 
-              <label className="block text-sm font-medium text-slate-700">
+              {!floorMode && <label className="block text-sm font-medium text-slate-700">
                 <span className="mb-2 block">RBS box ID</span>
                 <select
                   className="input-base"
-                  {...register('rbsId', { required: 'RBS box is required.' })}
+                  {...register('rbsId')}
                   onChange={(event) => setValue('rbsId', event.target.value)}
                   value={watch('rbsId') || ''}
                 >
@@ -207,8 +280,37 @@ export function NewInspectionPage() {
                   ))}
                 </select>
                 {errors.rbsId && <span className="mt-1 block text-xs text-red-600">{errors.rbsId.message}</span>}
-              </label>
+              </label>}
             </div>
+            {floorMode && selectedFloorId && (
+              <div className="mt-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-semibold text-slate-900">Device results</h4>
+                  <span className="text-sm text-slate-500">{availableRbs.length} device(s) on this floor</span>
+                </div>
+                {availableRbs.map((device) => {
+                  const deviceValues = { ...defaultDeviceInspection, ...deviceInspectionValues[device.id] }
+                  return (
+                    <Card key={device.id} variant="outlined">
+                      <CardContent className="space-y-3 p-4">
+                        <h5 className="font-semibold text-slate-900">{device.rbsCode}</h5>
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                          <label className="block text-sm"><span className="mb-1 block">Treatment</span><select className="input-base" value={deviceValues.treatmentStatus || ''} onChange={(event) => updateDeviceInspection(device.id, 'treatmentStatus', event.target.value)}><option value="Completed">Completed</option><option value="Pending">Pending</option><option value="Not Required">Not Required</option></select></label>
+                          <label className="block text-sm"><span className="mb-1 block">Cleaning</span><select className="input-base" value={deviceValues.cleaningStatus || ''} onChange={(event) => updateDeviceInspection(device.id, 'cleaningStatus', event.target.value)}><option value="Cleaned">Cleaned</option><option value="Not Cleaned">Not Cleaned</option></select></label>
+                          <label className="block text-sm"><span className="mb-1 block">Bait condition</span><select className="input-base" value={deviceValues.baitCondition || ''} onChange={(event) => updateDeviceInspection(device.id, 'baitCondition', event.target.value)}><option value="Good">Good</option><option value="Consumed">Consumed</option><option value="Damaged">Damaged</option><option value="Expired">Expired</option></select></label>
+                          <label className="block text-sm"><span className="mb-1 block">Rodent activity</span><select className="input-base" value={deviceValues.rodentActivity || ''} onChange={(event) => updateDeviceInspection(device.id, 'rodentActivity', event.target.value)}><option value="No">No</option><option value="Yes">Yes</option><option value="Low">Low</option><option value="Moderate">Moderate</option><option value="High">High</option></select></label>
+                        </div>
+                        <TextField fullWidth size="small" label={`Observations for ${device.rbsCode}`} value={deviceValues.observations || ''} onChange={(event) => updateDeviceInspection(device.id, 'observations', event.target.value)} />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="block text-xs text-slate-600">Before-treatment photo<input type="file" accept="image/*" className="mt-1 block w-full" onChange={(event) => handleDeviceFileUpload(device.id, 'beforePhoto', event)} /></label>
+                          <label className="block text-xs text-slate-600">After-treatment photo<input type="file" accept="image/*" className="mt-1 block w-full" onChange={(event) => handleDeviceFileUpload(device.id, 'afterPhoto', event)} /></label>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -230,15 +332,15 @@ export function NewInspectionPage() {
                 </select>
               </label>
               <TextField label="Poison / bait brand" {...register('poisonBrand')} />
-              <label className="block text-sm font-medium text-slate-700">
+              {!floorMode && <label className="block text-sm font-medium text-slate-700">
                 <span className="mb-2 block">Treatment status</span>
                 <select className="input-base" {...register('treatmentStatus')}>
                   <option value="Completed">Completed</option>
                   <option value="Pending">Pending</option>
                   <option value="Not Required">Not Required</option>
                 </select>
-              </label>
-              <label className="block text-sm font-medium text-slate-700">
+              </label>}
+              {!floorMode && <label className="block text-sm font-medium text-slate-700">
                 <span className="mb-2 block">Cleaning status</span>
                 <select className="input-base" {...register('cleaningStatus', { required: 'Cleaning status is required.' })}>
                   <option value="">Select status</option>
@@ -246,8 +348,8 @@ export function NewInspectionPage() {
                   <option value="Not Cleaned">Not Cleaned</option>
                 </select>
                 {errors.cleaningStatus && <span className="mt-1 block text-xs text-red-600">{errors.cleaningStatus.message}</span>}
-              </label>
-              <label className="block text-sm font-medium text-slate-700">
+              </label>}
+              {!floorMode && <label className="block text-sm font-medium text-slate-700">
                 <span className="mb-2 block">Bait condition</span>
                 <select className="input-base" {...register('baitCondition')}>
                   <option value="Good">Good</option>
@@ -255,8 +357,8 @@ export function NewInspectionPage() {
                   <option value="Damaged">Damaged</option>
                   <option value="Expired">Expired</option>
                 </select>
-              </label>
-              <label className="block text-sm font-medium text-slate-700">
+              </label>}
+              {!floorMode && <label className="block text-sm font-medium text-slate-700">
                 <span className="mb-2 block">Rodent activity</span>
                 <select className="input-base" {...register('rodentActivity')}>
                   <option value="No">No</option>
@@ -264,16 +366,16 @@ export function NewInspectionPage() {
                   <option value="Moderate">Moderate</option>
                   <option value="High">High</option>
                 </select>
-              </label>
+              </label>}
               <TextField label="Next inspection date" type="date" {...register('nextInspectionDate')} InputLabelProps={{ shrink: true }} />
             </div>
-            <div className="mt-4">
+            {!floorMode && <div className="mt-4">
               <TextField fullWidth label="Observations / comments" multiline minRows={4} {...register('observations')} />
-            </div>
+            </div>}
           </CardContent>
         </Card>
 
-        <Card className="card">
+        {!floorMode && <Card className="card">
           <CardContent className="p-5">
             <h3 className="mb-4 text-lg font-semibold text-slate-900">Attachments</h3>
             <div className="grid gap-4 md:grid-cols-2">
@@ -287,7 +389,7 @@ export function NewInspectionPage() {
               </div>
             </div>
           </CardContent>
-        </Card>
+        </Card>}
 
         <div className="flex flex-wrap gap-3">
           <Button type="submit" name="draft" variant="outlined" size="large">Save as Draft</Button>

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { defaultState } from '../data/demoData'
 import {
   createInspectionApi,
+  createFloorInspectionsApi,
   createTrapApi,
   getBuildingsApi,
   getClientsApi,
@@ -146,6 +147,20 @@ export const AppProvider = ({ children }) => {
     }
   }
 
+  const addFloorInspections = async (inspectionData) => {
+    try {
+      const response = await createFloorInspectionsApi(inspectionData)
+      const createdInspections = response.inspections || []
+      setAppState((prev) => ({
+        ...prev,
+        inspections: [...createdInspections, ...prev.inspections],
+      }))
+      return { success: true, inspections: createdInspections, message: `Inspection recorded for ${createdInspections.length} devices.` }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to submit floor inspection.' }
+    }
+  }
+
   const addTechnician = (technicianData) => {
     const exists = appState.users.some((user) => user.email.toLowerCase() === technicianData.email.toLowerCase())
     if (exists) {
@@ -267,6 +282,7 @@ export const AppProvider = ({ children }) => {
       login,
       logout,
       addInspection,
+      addFloorInspections,
       addTechnician,
       addRbs,
       updateRbs,
