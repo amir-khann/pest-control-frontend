@@ -23,6 +23,29 @@ const allowLocalAuthFallback = import.meta.env.VITE_ALLOW_LOCAL_AUTH_FALLBACK ==
 
 const AppContext = createContext(null)
 
+const getPersistableState = (state) => ({
+  ...state,
+  floorPlans: (state.floorPlans || []).map((plan) => ({ ...plan, image: '' })),
+  inspections: (state.inspections || []).map((inspection) => ({
+    ...inspection,
+    beforePhoto: '',
+    afterPhoto: '',
+  })),
+})
+
+const persistState = (state) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(getPersistableState(state)))
+  } catch (error) {
+    console.warn('Unable to persist app state in localStorage.', error)
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // Storage may be unavailable in private or restricted browser contexts.
+    }
+  }
+}
+
 const loadSavedState = () => {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -79,14 +102,18 @@ export const AppProvider = ({ children }) => {
   }
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState))
+    persistState(appState)
   }, [appState])
 
   useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem(AUTH_KEY, JSON.stringify(currentUser))
-    } else {
-      localStorage.removeItem(AUTH_KEY)
+    try {
+      if (currentUser) {
+        localStorage.setItem(AUTH_KEY, JSON.stringify(currentUser))
+      } else {
+        localStorage.removeItem(AUTH_KEY)
+      }
+    } catch (error) {
+      console.warn('Unable to persist authentication state in localStorage.', error)
     }
   }, [currentUser])
 
