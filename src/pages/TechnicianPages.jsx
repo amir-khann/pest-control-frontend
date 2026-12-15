@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { Alert, AppBar, Button, Card, CardContent, Checkbox, FormControlLabel, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../contexts/AppContext'
@@ -28,6 +28,7 @@ export function NewInspectionPage() {
   const [snackbar, setSnackbar] = useState({ open: false, message: '' })
   const [floorMode, setFloorMode] = useState(false)
   const [deviceInspectionValues, setDeviceInspectionValues] = useState({})
+  const [selectedDeviceIds, setSelectedDeviceIds] = useState([])
   const {
     register,
     handleSubmit,
@@ -95,6 +96,8 @@ export function NewInspectionPage() {
     setValue('buildingId', nextBuildingId)
     setValue('floorId', '')
     setValue('rbsId', '')
+    setDeviceInspectionValues({})
+    setSelectedDeviceIds([])
   }
 
   const handleFloorChange = (event) => {
@@ -102,6 +105,22 @@ export function NewInspectionPage() {
     setValue('floorId', nextFloorId)
     setValue('rbsId', '')
     setDeviceInspectionValues({})
+    setSelectedDeviceIds([])
+  }
+
+  const toggleDeviceSelection = (deviceId) => {
+    setSelectedDeviceIds((previous) => {
+      if (previous.includes(deviceId)) return previous.filter((id) => id !== deviceId)
+      return [...previous, deviceId]
+    })
+  }
+
+  const selectAllDevices = () => {
+    setSelectedDeviceIds(availableRbs.map((device) => device.id))
+  }
+
+  const clearSelectedDevices = () => {
+    setSelectedDeviceIds([])
   }
 
   const updateDeviceInspection = (deviceId, field, value) => {
@@ -153,11 +172,18 @@ export function NewInspectionPage() {
     }
 
     const floorInspections = floorMode
-      ? availableRbs.map((device) => ({ ...defaultDeviceInspection, ...deviceInspectionValues[device.id], rbsId: device.id }))
+      ? availableRbs
+          .filter((device) => selectedDeviceIds.includes(device.id))
+          .map((device) => ({ ...defaultDeviceInspection, ...deviceInspectionValues[device.id], rbsId: device.id }))
       : []
 
-    if (floorMode && !floorInspections.length) {
+    if (floorMode && !availableRbs.length) {
       setSnackbar({ open: true, message: 'There are no installed devices on the selected floor.' })
+      return
+    }
+
+    if (floorMode && !floorInspections.length) {
+      setSnackbar({ open: true, message: 'Select at least one device to inspect.' })
       return
     }
 
@@ -217,16 +243,19 @@ export function NewInspectionPage() {
 
     setSnackbar({ open: true, message: action === 'draft' ? (floorMode ? `Draft saved for ${result.inspections.length} devices.` : 'Draft saved successfully.') : result.message })
     reset()
-    if (floorMode) setDeviceInspectionValues({})
+    if (floorMode) {
+      setDeviceInspectionValues({})
+      setSelectedDeviceIds([])
+    }
   }
 
   return (
     <div>
-      <PageHeader title={floorMode ? 'Floor inspection' : 'New inspection'} subtitle={floorMode ? 'Complete an inspection for every installed device on the selected floor.' : 'Record inspection, cleaning, and treatment status for a selected RBS station.'} />
+      <PageHeader title={floorMode ? 'Floor inspection' : 'New inspection'} subtitle={floorMode ? 'Select the devices inspected on this floor and record their results.' : 'Record inspection, cleaning, and treatment status for a selected RBS station.'} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button type="button" variant={!floorMode ? 'contained' : 'outlined'} onClick={() => setFloorMode(false)}>Single device</Button>
-        <Button type="button" variant={floorMode ? 'contained' : 'outlined'} onClick={() => { setFloorMode(true); setValue('rbsId', '') }}>Inspect all devices on floor</Button>
+        <Button type="button" variant={floorMode ? 'contained' : 'outlined'} onClick={() => { setFloorMode(true); setValue('rbsId', ''); setSelectedDeviceIds([]) }}>Inspect selected devices on floor</Button>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -285,15 +314,16 @@ export function NewInspectionPage() {
             {floorMode && selectedFloorId && (
               <div className="mt-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-semibold text-slate-900">Device results</h4>
-                  <span className="text-sm text-slate-500">{availableRbs.length} device(s) on this floor</span>
+                  <h4 className="font-semibold text-slate-900">Devices to inspect</h4>
+                  <div className="flex items-center gap-2 text-sm"><span className="text-slate-500">{selectedDeviceIds.length} of {availableRbs.length} selected</span><Button size="small" type="button" onClick={selectAllDevices}>Select all</Button><Button size="small" type="button" onClick={clearSelectedDevices}>Clear</Button></div>
                 </div>
                 {availableRbs.map((device) => {
                   const deviceValues = { ...defaultDeviceInspection, ...deviceInspectionValues[device.id] }
                   return (
                     <Card key={device.id} variant="outlined">
                       <CardContent className="space-y-3 p-4">
-                        <h5 className="font-semibold text-slate-900">{device.rbsCode}</h5>
+                        <div className="flex items-center justify-between gap-3"><FormControlLabel control={<Checkbox checked={selectedDeviceIds.includes(device.id)} onChange={() => toggleDeviceSelection(device.id)} />} label={<span className="font-semibold text-slate-900">{device.rbsCode}</span>} /><span className="text-xs text-slate-500">{selectedDeviceIds.includes(device.id) ? 'Selected for inspection' : 'Not selected'}</span></div>
+                        {selectedDeviceIds.includes(device.id) && <>
                         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                           <label className="block text-sm"><span className="mb-1 block">Treatment</span><select className="input-base" value={deviceValues.treatmentStatus || ''} onChange={(event) => updateDeviceInspection(device.id, 'treatmentStatus', event.target.value)}><option value="Completed">Completed</option><option value="Pending">Pending</option><option value="Not Required">Not Required</option></select></label>
                           <label className="block text-sm"><span className="mb-1 block">Cleaning</span><select className="input-base" value={deviceValues.cleaningStatus || ''} onChange={(event) => updateDeviceInspection(device.id, 'cleaningStatus', event.target.value)}><option value="Cleaned">Cleaned</option><option value="Not Cleaned">Not Cleaned</option></select></label>
@@ -305,6 +335,7 @@ export function NewInspectionPage() {
                           <label className="block text-xs text-slate-600">Before-treatment photo<input type="file" accept="image/*" className="mt-1 block w-full" onChange={(event) => handleDeviceFileUpload(device.id, 'beforePhoto', event)} /></label>
                           <label className="block text-xs text-slate-600">After-treatment photo<input type="file" accept="image/*" className="mt-1 block w-full" onChange={(event) => handleDeviceFileUpload(device.id, 'afterPhoto', event)} /></label>
                         </div>
+                        </>}
                       </CardContent>
                     </Card>
                   )
