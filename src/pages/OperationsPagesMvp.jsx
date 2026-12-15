@@ -53,23 +53,20 @@ export function TrapsPage() {
   const { appState, currentUser, updateRbs, deleteRbs } = useApp()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
-  const [companyFilter, setCompanyFilter] = useState('all')
+  const [buildingFilter, setBuildingFilter] = useState('all')
   const [floorFilter, setFloorFilter] = useState('all')
   const [editingRbs, setEditingRbs] = useState(null)
   const [editForm, setEditForm] = useState({ rbsCode: '', type: '', targetPest: '', location: '', captureResult: '', status: 'active' })
   const [notice, setNotice] = useState(null)
 
-  const filteredBuildingIds = appState.buildings
-    .filter((building) => companyFilter === 'all' || building.clientId === companyFilter)
-    .map((building) => building.id)
-  const filteredFloors = appState.floors.filter((floor) => filteredBuildingIds.includes(floor.buildingId))
+  const filteredFloors = appState.floors.filter((floor) => buildingFilter === 'all' || floor.buildingId === buildingFilter)
   const traps = appState.rbsBoxes.filter((rbs) => {
     const building = appState.buildings.find((item) => item.id === rbs.buildingId)
     const matchesSearch = `${rbs.rbsCode} ${rbs.location || ''}`.toLowerCase().includes(search.toLowerCase())
     const matchesStatus = status === 'all' || rbs.status === status
-    const matchesCompany = companyFilter === 'all' || building?.clientId === companyFilter
+    const matchesBuilding = buildingFilter === 'all' || rbs.buildingId === buildingFilter
     const matchesFloor = floorFilter === 'all' || rbs.floorId === floorFilter
-    return matchesSearch && matchesStatus && matchesCompany && matchesFloor
+    return matchesSearch && matchesStatus && matchesBuilding && matchesFloor
   })
 
   const openEdit = (rbs) => {
@@ -103,8 +100,8 @@ export function TrapsPage() {
     {notice && <Alert severity={notice.severity} className="mb-4" onClose={() => setNotice(null)}>{notice.message}</Alert>}
     <Card className="card mb-6"><CardContent className="p-5"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
       <TextField label="Search by ID or location" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <label className="block text-sm"><span className="mb-2 block">Company</span><select className="input-base" value={companyFilter} onChange={(event) => { setCompanyFilter(event.target.value); setFloorFilter('all') }}><option value="all">All companies</option>{appState.clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
-      <label className="block text-sm"><span className="mb-2 block">Floor</span><select className="input-base" value={floorFilter} onChange={(event) => setFloorFilter(event.target.value)}><option value="all">All floors</option>{filteredFloors.map((floor) => <option key={floor.id} value={floor.id}>{floor.floorName}</option>)}</select></label>
+      <label className="block text-sm"><span className="mb-2 block">Building</span><select className="input-base" value={buildingFilter} onChange={(event) => { setBuildingFilter(event.target.value); setFloorFilter('all') }}><option value="all">All buildings</option>{appState.buildings.map((building) => <option key={building.id} value={building.id}>{building.name}</option>)}</select></label>
+      <label className="block text-sm"><span className="mb-2 block">Floor</span><select className="input-base" value={floorFilter} onChange={(event) => setFloorFilter(event.target.value)} disabled={buildingFilter === 'all'}><option value="all">All floors</option>{filteredFloors.map((floor) => <option key={floor.id} value={floor.id}>{floor.floorName}</option>)}</select></label>
       <label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label>
     </div></CardContent></Card>
     <TableContainer component={Paper} className="card"><Table><TableHead><TableRow><TableCell>Asset / Trap ID</TableCell><TableCell>Type</TableCell><TableCell>Target pest</TableCell><TableCell>Location</TableCell><TableCell>Capture result</TableCell><TableCell>Service date</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{traps.map((rbs) => { const building = appState.buildings.find((item) => item.id === rbs.buildingId); const latest = [...appState.inspections].filter((item) => item.rbsId === rbs.id).sort((a,b) => new Date(b.inspectionDate) - new Date(a.inspectionDate))[0]; return <TableRow key={rbs.id}><TableCell className="font-semibold">{rbs.rbsCode}</TableCell><TableCell>{rbs.type || 'Rodent Station'}</TableCell><TableCell>{rbs.targetPest || 'Rodents'}</TableCell><TableCell>{building?.name || '—'}<br/><span className="text-xs text-slate-500">{rbs.location || 'Unassigned location'}</span></TableCell><TableCell>{rbs.captureResult || 'No capture'}</TableCell><TableCell>{latest ? formatDate(latest.inspectionDate) : '—'}</TableCell><TableCell><select className="input-base py-2" value={rbs.status || 'active'} onChange={(event) => updateRbs(rbs.id, { status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></TableCell><TableCell align="right"><div className="flex justify-end gap-2"><Button size="small" variant="outlined" onClick={() => openEdit(rbs)}>Edit</Button>{currentUser.role === 'admin' && <Button size="small" color="error" variant="outlined" onClick={() => removeRbs(rbs)}>Remove</Button>}</div></TableCell></TableRow> })}</TableBody></Table></TableContainer>
