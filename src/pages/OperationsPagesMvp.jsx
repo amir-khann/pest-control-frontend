@@ -6,13 +6,8 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { useApp } from '../contexts/AppContext'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
+import PrintDeviceLabel, { deviceInspectionUrl } from '../components/PrintDeviceLabel'
 import { formatDate } from './shared'
-
-const resolvePublicAppUrl = () => {
-  const configured = import.meta.env.VITE_APP_URL?.trim()
-  const base = configured || window.location.origin
-  return base.replace(/\/+$/, '')
-}
 
 export function ClientsPage() {
   const { appState, addClient, addSite } = useApp()
@@ -36,10 +31,10 @@ export function QrManagementPage() {
   const [message, setMessage] = useState('')
   const [scanning, setScanning] = useState(false)
   const scannerRef = useRef(null)
-  const downloadQr = async (rbs) => { const inspectionPath = `/new-inspection?rbsId=${encodeURIComponent(rbs.id)}`; const targetUrl = `${resolvePublicAppUrl()}/login?redirect=${encodeURIComponent(inspectionPath)}`; const url = await QRCode.toDataURL(targetUrl, { width: 320 }); const link = document.createElement('a'); link.href = url; link.download = `${rbs.rbsCode}.png`; link.click(); setMessage(`${rbs.rbsCode} QR code downloaded.`) }
+  const downloadQr = async (rbs) => { const url = await QRCode.toDataURL(deviceInspectionUrl(rbs.id), { width: 320 }); const link = document.createElement('a'); link.href = url; link.download = `${rbs.rbsCode}.png`; link.click(); setMessage(`${rbs.rbsCode} QR code downloaded.`) }
   const startScanner = async () => { try { const scanner = new Html5Qrcode('qr-reader'); scannerRef.current = scanner; await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 }, (decodedText) => { setMessage(`QR detected: ${decodedText}`); scanner.stop().catch(() => {}); setScanning(false) }); setScanning(true) } catch { setMessage('Camera access is unavailable. QR download remains available.') } }
   const stopScanner = async () => { if (scannerRef.current) await scannerRef.current.stop().catch(() => {}); setScanning(false) }
-  return <div><PageHeader title="QR management" subtitle="Generate trap codes and demonstrate mobile browser scanning."/> {message && <p className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">{message}</p>}<div className="grid gap-6 lg:grid-cols-[1fr_360px]"><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Trap QR codes</h3><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{appState.rbsBoxes.map((rbs) => <Card key={rbs.id} variant="outlined"><CardContent className="p-4"><div className="flex items-center gap-3"><QrCode className="text-blue-600"/><h3 className="font-semibold">{rbs.rbsCode}</h3></div><Button className="mt-4" size="small" variant="outlined" onClick={() => downloadQr(rbs)}>Download QR</Button></CardContent></Card>)}</div></CardContent></Card><Card className="card h-fit"><CardContent className="p-5"><h3 className="mb-4 font-semibold">QR scanner demo</h3><div id="qr-reader" className="min-h-64 rounded-xl bg-slate-100"/><div className="mt-4">{scanning ? <Button variant="outlined" color="error" onClick={stopScanner}>Stop camera</Button> : <Button variant="contained" onClick={startScanner}>Start camera</Button>}</div></CardContent></Card></div></div>
+  return <div><PageHeader title="QR management" subtitle="Download or print labels for installed devices."/> {message && <p className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">{message}</p>}<div className="grid gap-6 lg:grid-cols-[1fr_360px]"><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Trap QR codes</h3><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{appState.rbsBoxes.map((rbs) => { const building = appState.buildings.find((item) => item.id === rbs.buildingId); const floor = appState.floors.find((item) => item.id === rbs.floorId); return <Card key={rbs.id} variant="outlined"><CardContent className="p-4"><div className="flex items-center gap-3"><QrCode className="text-blue-600"/><h3 className="font-semibold">{rbs.rbsCode}</h3></div><p className="mt-2 text-sm text-slate-500">{building?.name || 'Unknown building'} · {floor?.floorName || 'Unknown floor'}</p><div className="mt-4 flex flex-wrap gap-2"><Button size="small" variant="outlined" onClick={() => downloadQr(rbs)}>Download QR</Button><PrintDeviceLabel device={rbs} building={building} floor={floor} size="small" variant="contained" /></div></CardContent></Card> })}</div></CardContent></Card><Card className="card h-fit"><CardContent className="p-5"><h3 className="mb-4 font-semibold">QR scanner demo</h3><div id="qr-reader" className="min-h-64 rounded-xl bg-slate-100"/><div className="mt-4">{scanning ? <Button variant="outlined" color="error" onClick={stopScanner}>Stop camera</Button> : <Button variant="contained" onClick={startScanner}>Start camera</Button>}</div></CardContent></Card></div></div>
 }
 
 export function FloorMapsPage() {

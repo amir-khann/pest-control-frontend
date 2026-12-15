@@ -10,12 +10,7 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { formatDate, getStatusByRbs, downloadCsv } from './shared'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
-
-const resolvePublicAppUrl = () => {
-  const configured = import.meta.env.VITE_APP_URL?.trim()
-  const base = configured || window.location.origin
-  return base.replace(/\/+$/, '')
-}
+import PrintDeviceLabel, { DeviceLabelPreview, deviceInspectionUrl } from '../components/PrintDeviceLabel'
 
 export function NewInspectionPage() {
   const { appState, currentUser, addInspection } = useApp()
@@ -374,10 +369,13 @@ export function AssignedBuildingsPage() {
   const [installationDate, setInstallationDate] = useState(new Date().toISOString().slice(0, 10))
   const [message, setMessage] = useState('')
   const [qrData, setQrData] = useState(null)
+  const [existingDeviceId, setExistingDeviceId] = useState('')
 
   const floors = appState.floors.filter((floor) => floor.buildingId === buildingId)
   const selectedBuilding = assignedBuildings.find((building) => building.id === buildingId)
   const stationCount = appState.rbsBoxes.filter((rbs) => rbs.buildingId === buildingId).length
+  const existingDevices = appState.rbsBoxes.filter((rbs) => rbs.buildingId === buildingId)
+  const existingDevice = existingDevices.find((rbs) => rbs.id === existingDeviceId)
 
   const installRbs = async (event) => {
     event.preventDefault()
@@ -401,10 +399,9 @@ export function AssignedBuildingsPage() {
     if (result.success) {
       setStationCode('')
       try {
-        const inspectionPath = `/new-inspection?rbsId=${encodeURIComponent(result.rbs.id)}`
-        const loginRedirectUrl = `${resolvePublicAppUrl()}/login?redirect=${encodeURIComponent(inspectionPath)}`
-        const qrCode = await QRCode.toDataURL(loginRedirectUrl, { width: 320, margin: 2 })
-        setQrData({ trapId: result.rbs.id, rbsCode: result.rbs.rbsCode, qrCode, link: loginRedirectUrl })
+        const loginRedirectUrl = deviceInspectionUrl(result.rbs.id)
+        const qrCode = await QRCode.toDataURL(loginRedirectUrl, { width: 400, margin: 4, errorCorrectionLevel: 'M' })
+        setQrData({ device: result.rbs, building: selectedBuilding, floor: appState.floors.find((floor) => floor.id === floorId), rbsCode: result.rbs.rbsCode, qrCode, link: loginRedirectUrl })
       } catch {
         setQrData(null)
         setMessage('RBS created, but QR generation failed. Please retry from QR Management.')
@@ -416,27 +413,8 @@ export function AssignedBuildingsPage() {
     if (!qrData?.qrCode) return
     const link = document.createElement('a')
     link.href = qrData.qrCode
-    link.download = `${qrData.rbsCode || 'rbs'}-label.png`
+    link.download = `${qrData.rbsCode || 'rbs'}-qr.png`
     link.click()
-  }
-
-  const printGeneratedQr = () => {
-    if (!qrData?.qrCode) return
-    const printWindow = window.open('', '_blank', 'width=420,height=560')
-    if (!printWindow) return
-    printWindow.document.write(`
-      <html>
-        <head><title>${qrData.rbsCode} QR Label</title></head>
-        <body style="font-family:Arial,sans-serif;padding:24px;text-align:center;">
-          <h2 style="margin-bottom:8px;">${qrData.rbsCode}</h2>
-          <p style="margin-top:0;color:#475569;">Scan to open inspection form</p>
-          <img src="${qrData.qrCode}" alt="${qrData.rbsCode} QR" style="width:280px;height:280px;" />
-        </body>
-      </html>
-    `)
-    printWindow.document.close()
-    printWindow.focus()
-    printWindow.print()
   }
 
   return (
@@ -495,6 +473,7 @@ export function AssignedBuildingsPage() {
                   onChange={(event) => {
                     setBuildingId(event.target.value)
                     setFloorId('')
+                    setExistingDeviceId('')
                   }}
                 >
                   {assignedBuildings.map((building) => (
@@ -551,15 +530,26 @@ export function AssignedBuildingsPage() {
               </Button>
             </form>
 
+            <div className="mt-6 border-t border-slate-200 pt-5">
+              <h4 className="font-semibold text-slate-900">Print an existing device label</h4>
+              <label className="mt-3 block text-sm font-medium text-slate-700">
+                <span className="mb-2 block">Device in selected building</span>
+                <select className="input-base" value={existingDeviceId} onChange={(event) => setExistingDeviceId(event.target.value)}>
+                  <option value="">Select device</option>
+                  {existingDevices.map((device) => <option key={device.id} value={device.id}>{device.rbsCode} · {appState.floors.find((floor) => floor.id === device.floorId)?.floorName || 'Unknown floor'}</option>)}
+                </select>
+              </label>
+              <div className="mt-3"><PrintDeviceLabel device={existingDevice} building={selectedBuilding} floor={appState.floors.find((floor) => floor.id === existingDevice?.floorId)} variant="outlined" disabled={!existingDevice} /></div>
+            </div>
+
             {qrData?.qrCode && (
               <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-sm font-semibold text-slate-900">QR ready for printing: {qrData.rbsCode}</p>
                 <p className="mt-1 text-xs text-slate-500">This QR opens the inspection form directly for this RBS.</p>
-                <p className="mt-1 break-all text-[11px] text-slate-500">Link: {qrData.link}</p>
-                <img src={qrData.qrCode} alt={`${qrData.rbsCode} QR`} className="mx-auto mt-3 h-44 w-44 rounded-lg border border-slate-200 bg-white p-2" />
+                <div className="mt-3"><DeviceLabelPreview device={qrData.device} building={qrData.building} floor={qrData.floor} qrCode={qrData.qrCode} /></div>
                 <div className="mt-3 flex gap-2">
-                  <Button variant="outlined" fullWidth onClick={downloadGeneratedQr}>Download</Button>
-                  <Button variant="contained" fullWidth onClick={printGeneratedQr}>Print label</Button>
+                  <Button variant="outlined" fullWidth onClick={downloadGeneratedQr}>Download QR only</Button>
+                  <PrintDeviceLabel device={qrData.device} building={qrData.building} floor={qrData.floor} variant="contained" />
                 </div>
               </div>
             )}
