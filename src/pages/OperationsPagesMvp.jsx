@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, CardContent, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { Alert, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { BriefcaseBusiness, Building2, Map, QrCode } from 'lucide-react'
 import QRCode from 'qrcode'
 import { Html5Qrcode } from 'html5-qrcode'
@@ -11,20 +11,86 @@ import { getBuildingsApi, getFloorsApi, getTrapsApi } from '../services/api'
 import { formatDate } from './shared'
 
 export function ClientsPage() {
-  const { appState, addClient, addSite } = useApp()
+  const { appState, currentUser, addClient, updateClient, deleteClient, addSite } = useApp()
   const [clientForm, setClientForm] = useState({ name: '', code: '' })
   const [siteForm, setSiteForm] = useState({ name: '', code: '', clientId: appState.clients?.[0]?.id || '' })
-  const createClient = (event) => { event.preventDefault(); if (!clientForm.name.trim()) return; addClient(clientForm); setClientForm({ name: '', code: '' }) }
+  const [editingClient, setEditingClient] = useState(null)
+  const [clientEditForm, setClientEditForm] = useState({ name: '', code: '', status: 'active' })
+  const [companyNotice, setCompanyNotice] = useState(null)
+  const createClient = async (event) => {
+    event.preventDefault()
+    if (!clientForm.name.trim()) return
+    const result = await addClient(clientForm)
+    setCompanyNotice({ severity: result.success ? 'success' : 'error', message: result.success ? 'Company created.' : result.message })
+    if (result.success) setClientForm({ name: '', code: '' })
+  }
   const createSite = (event) => { event.preventDefault(); if (!siteForm.name.trim() || !siteForm.clientId) return; addSite(siteForm); setSiteForm((prev) => ({ ...prev, name: '', code: '' })) }
-  return <div><PageHeader title="Client & site management" subtitle="Manage client organizations and operating sites."/><div className="grid gap-6 xl:grid-cols-[1fr_360px]"><div className="space-y-4">{appState.clients.map((client) => <Card key={client.id} className="card"><CardContent className="p-5"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><BriefcaseBusiness className="text-blue-600"/><div><h3 className="text-lg font-semibold">{client.name}</h3><p className="text-sm text-slate-500">{client.code}</p></div></div><StatusBadge label={client.status} tone="green"/></div><div className="mt-4 grid gap-2 sm:grid-cols-2">{appState.sites.filter((site) => site.clientId === client.id).map((site) => <div key={site.id} className="rounded-xl border p-3"><p className="font-medium">{site.name}</p><p className="text-xs text-slate-500">{site.code}</p></div>)}</div></CardContent></Card>)}</div><div className="space-y-4"><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Add client</h3><form onSubmit={createClient} className="space-y-3"><TextField fullWidth label="Client name" value={clientForm.name} onChange={(event) => setClientForm((prev) => ({ ...prev, name: event.target.value }))}/><TextField fullWidth label="Client code" value={clientForm.code} onChange={(event) => setClientForm((prev) => ({ ...prev, code: event.target.value }))}/><Button type="submit" variant="contained" fullWidth>Add client</Button></form></CardContent></Card><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Add site</h3><form onSubmit={createSite} className="space-y-3"><TextField fullWidth label="Site name" value={siteForm.name} onChange={(event) => setSiteForm((prev) => ({ ...prev, name: event.target.value }))}/><TextField fullWidth label="Site code" value={siteForm.code} onChange={(event) => setSiteForm((prev) => ({ ...prev, code: event.target.value }))}/><label className="block text-sm"><span className="mb-2 block">Client</span><select className="input-base" value={siteForm.clientId} onChange={(event) => setSiteForm((prev) => ({ ...prev, clientId: event.target.value }))}>{appState.clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><Button type="submit" variant="contained" fullWidth>Add site</Button></form></CardContent></Card></div></div></div>
+
+  const companyDialog = <Dialog open={Boolean(editingClient)} onClose={() => setEditingClient(null)} fullWidth maxWidth="sm"><DialogTitle>Edit company</DialogTitle><form onSubmit={saveClientEdit}><DialogContent><div className="grid gap-3 pt-2"><TextField label="Company name" required value={clientEditForm.name} onChange={(event) => setClientEditForm((prev) => ({ ...prev, name: event.target.value }))}/><TextField label="Company code" value={clientEditForm.code} onChange={(event) => setClientEditForm((prev) => ({ ...prev, code: event.target.value }))}/><label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={clientEditForm.status} onChange={(event) => setClientEditForm((prev) => ({ ...prev, status: event.target.value }))}><option value="active">Active</option><option value="inactive">Inactive</option></select></label></div></DialogContent><DialogActions><Button onClick={() => setEditingClient(null)}>Cancel</Button><Button type="submit" variant="contained">Save changes</Button></DialogActions></form></Dialog>
+
+  const openClientEdit = (client) => {
+    setEditingClient(client)
+    setClientEditForm({ name: client.name || '', code: client.code || '', status: client.status || 'active' })
+  }
+
+  const saveClientEdit = async (event) => {
+    event.preventDefault()
+    if (!editingClient || !clientEditForm.name.trim()) return
+    const result = await updateClient(editingClient.id, { ...clientEditForm, name: clientEditForm.name.trim() })
+    setCompanyNotice({ severity: result.success ? 'success' : 'error', message: result.message })
+    if (result.success) setEditingClient(null)
+  }
+
+  const removeClient = async (client) => {
+    if (!window.confirm(`Remove company ${client.name}? Related sites and assignments may be removed.`)) return
+    const result = await deleteClient(client.id)
+    setCompanyNotice({ severity: result.success ? 'success' : 'error', message: result.message })
+  }
+  return <div><PageHeader title="Client & site management" subtitle="Manage client organizations and operating sites."/> {companyNotice && <Alert severity={companyNotice.severity} className="mb-4" onClose={() => setCompanyNotice(null)}>{companyNotice.message}</Alert>} {companyDialog}<div className="grid gap-6 xl:grid-cols-[1fr_360px]"><div className="space-y-4">{appState.clients.map((client) => <Card key={client.id} className="card"><CardContent className="p-5"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><BriefcaseBusiness className="text-blue-600"/><div><h3 className="text-lg font-semibold">{client.name}</h3><p className="text-sm text-slate-500">{client.code}</p></div></div><div className="flex items-center gap-2"><StatusBadge label={client.status} tone="green" />{currentUser.role === 'admin' && <><Button size="small" variant="outlined" onClick={() => openClientEdit(client)}>Edit</Button><Button size="small" color="error" variant="outlined" onClick={() => removeClient(client)}>Remove</Button></>}</div></div><div className="mt-4 grid gap-2 sm:grid-cols-2">{appState.sites.filter((site) => site.clientId === client.id).map((site) => <div key={site.id} className="rounded-xl border p-3"><p className="font-medium">{site.name}</p><p className="text-xs text-slate-500">{site.code}</p></div>)}</div></CardContent></Card>)}</div><div className="space-y-4"><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Add client</h3><form onSubmit={createClient} className="space-y-3"><TextField fullWidth label="Client name" value={clientForm.name} onChange={(event) => setClientForm((prev) => ({ ...prev, name: event.target.value }))}/><TextField fullWidth label="Client code" value={clientForm.code} onChange={(event) => setClientForm((prev) => ({ ...prev, code: event.target.value }))}/><Button type="submit" variant="contained" fullWidth>Add client</Button></form></CardContent></Card><Card className="card"><CardContent className="p-5"><h3 className="mb-4 font-semibold">Add site</h3><form onSubmit={createSite} className="space-y-3"><TextField fullWidth label="Site name" value={siteForm.name} onChange={(event) => setSiteForm((prev) => ({ ...prev, name: event.target.value }))}/><TextField fullWidth label="Site code" value={siteForm.code} onChange={(event) => setSiteForm((prev) => ({ ...prev, code: event.target.value }))}/><label className="block text-sm"><span className="mb-2 block">Client</span><select className="input-base" value={siteForm.clientId} onChange={(event) => setSiteForm((prev) => ({ ...prev, clientId: event.target.value }))}>{appState.clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><Button type="submit" variant="contained" fullWidth>Add site</Button></form></CardContent></Card></div></div></div>
 }
 
 export function TrapsPage() {
-  const { appState, updateRbs } = useApp()
+  const { appState, currentUser, updateRbs, deleteRbs } = useApp()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [editingRbs, setEditingRbs] = useState(null)
+  const [editForm, setEditForm] = useState({ rbsCode: '', type: '', targetPest: '', location: '', captureResult: '', status: 'active' })
+  const [notice, setNotice] = useState(null)
   const traps = appState.rbsBoxes.filter((rbs) => `${rbs.rbsCode} ${rbs.location || ''}`.toLowerCase().includes(search.toLowerCase()) && (status === 'all' || rbs.status === status))
-  return <div><PageHeader title="Traps & assets" subtitle="Search, monitor, and update the trap lifecycle."/><Card className="card mb-6"><CardContent className="p-5"><div className="grid gap-3 md:grid-cols-2"><TextField label="Search by ID or location" value={search} onChange={(event) => setSearch(event.target.value)}/><label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label></div></CardContent></Card><TableContainer component={Paper} className="card"><Table><TableHead><TableRow><TableCell>Asset / Trap ID</TableCell><TableCell>Type</TableCell><TableCell>Target pest</TableCell><TableCell>Location</TableCell><TableCell>Capture result</TableCell><TableCell>Service date</TableCell><TableCell>Status</TableCell></TableRow></TableHead><TableBody>{traps.map((rbs) => { const building = appState.buildings.find((item) => item.id === rbs.buildingId); const latest = [...appState.inspections].filter((item) => item.rbsId === rbs.id).sort((a,b) => new Date(b.inspectionDate) - new Date(a.inspectionDate))[0]; return <TableRow key={rbs.id}><TableCell className="font-semibold">{rbs.rbsCode}</TableCell><TableCell>{rbs.type || 'Rodent Station'}</TableCell><TableCell>{rbs.targetPest || 'Rodents'}</TableCell><TableCell>{building?.name || '—'}<br/><span className="text-xs text-slate-500">{rbs.location || 'Unassigned location'}</span></TableCell><TableCell>{rbs.captureResult || 'No capture'}</TableCell><TableCell>{latest ? formatDate(latest.inspectionDate) : '—'}</TableCell><TableCell><select className="input-base py-2" value={rbs.status || 'active'} onChange={(event) => updateRbs(rbs.id, { status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></TableCell></TableRow> })}</TableBody></Table></TableContainer></div>
+
+  const openEdit = (rbs) => {
+    setEditingRbs(rbs)
+    setEditForm({
+      rbsCode: rbs.rbsCode || '',
+      type: rbs.type || 'Rodent Station',
+      targetPest: rbs.targetPest || 'Rodents',
+      location: rbs.location || '',
+      captureResult: rbs.captureResult || 'No capture',
+      status: rbs.status || 'active',
+    })
+  }
+
+  const saveEdit = async (event) => {
+    event.preventDefault()
+    if (!editingRbs || !editForm.rbsCode.trim()) return
+    const result = await updateRbs(editingRbs.id, { ...editForm, rbsCode: editForm.rbsCode.trim().toUpperCase() })
+    setNotice({ severity: result.success ? 'success' : 'error', message: result.success ? 'RBS station updated.' : result.message })
+    if (result.success) setEditingRbs(null)
+  }
+
+  const removeRbs = async (rbs) => {
+    if (!window.confirm(`Remove ${rbs.rbsCode}? Its inspections and floor-map references will also be removed.`)) return
+    const result = await deleteRbs(rbs.id)
+    setNotice({ severity: result.success ? 'success' : 'error', message: result.message })
+  }
+
+  return <div>
+    <PageHeader title="Traps & assets" subtitle="Search, edit, remove, and monitor the trap lifecycle." />
+    {notice && <Alert severity={notice.severity} className="mb-4" onClose={() => setNotice(null)}>{notice.message}</Alert>}
+    <Card className="card mb-6"><CardContent className="p-5"><div className="grid gap-3 md:grid-cols-2"><TextField label="Search by ID or location" value={search} onChange={(event) => setSearch(event.target.value)}/><label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label></div></CardContent></Card>
+    <TableContainer component={Paper} className="card"><Table><TableHead><TableRow><TableCell>Asset / Trap ID</TableCell><TableCell>Type</TableCell><TableCell>Target pest</TableCell><TableCell>Location</TableCell><TableCell>Capture result</TableCell><TableCell>Service date</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{traps.map((rbs) => { const building = appState.buildings.find((item) => item.id === rbs.buildingId); const latest = [...appState.inspections].filter((item) => item.rbsId === rbs.id).sort((a,b) => new Date(b.inspectionDate) - new Date(a.inspectionDate))[0]; return <TableRow key={rbs.id}><TableCell className="font-semibold">{rbs.rbsCode}</TableCell><TableCell>{rbs.type || 'Rodent Station'}</TableCell><TableCell>{rbs.targetPest || 'Rodents'}</TableCell><TableCell>{building?.name || '—'}<br/><span className="text-xs text-slate-500">{rbs.location || 'Unassigned location'}</span></TableCell><TableCell>{rbs.captureResult || 'No capture'}</TableCell><TableCell>{latest ? formatDate(latest.inspectionDate) : '—'}</TableCell><TableCell><select className="input-base py-2" value={rbs.status || 'active'} onChange={(event) => updateRbs(rbs.id, { status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></TableCell><TableCell align="right"><div className="flex justify-end gap-2"><Button size="small" variant="outlined" onClick={() => openEdit(rbs)}>Edit</Button>{currentUser.role === 'admin' && <Button size="small" color="error" variant="outlined" onClick={() => removeRbs(rbs)}>Remove</Button>}</div></TableCell></TableRow> })}</TableBody></Table></TableContainer>
+    <Dialog open={Boolean(editingRbs)} onClose={() => setEditingRbs(null)} fullWidth maxWidth="sm"><DialogTitle>Edit RBS station</DialogTitle><form onSubmit={saveEdit}><DialogContent><div className="grid gap-3 pt-2 sm:grid-cols-2"><TextField label="RBS code" required value={editForm.rbsCode} onChange={(event) => setEditForm((prev) => ({ ...prev, rbsCode: event.target.value }))}/><TextField label="Type" value={editForm.type} onChange={(event) => setEditForm((prev) => ({ ...prev, type: event.target.value }))}/><TextField label="Target pest" value={editForm.targetPest} onChange={(event) => setEditForm((prev) => ({ ...prev, targetPest: event.target.value }))}/><TextField label="Location" value={editForm.location} onChange={(event) => setEditForm((prev) => ({ ...prev, location: event.target.value }))}/><TextField label="Capture result" value={editForm.captureResult} onChange={(event) => setEditForm((prev) => ({ ...prev, captureResult: event.target.value }))}/><label className="block text-sm"><span className="mb-2 block">Status</span><select className="input-base" value={editForm.status} onChange={(event) => setEditForm((prev) => ({ ...prev, status: event.target.value }))}><option value="active">Active</option><option value="inactive">Inactive</option><option value="damaged">Damaged</option></select></label></div></DialogContent><DialogActions><Button onClick={() => setEditingRbs(null)}>Cancel</Button><Button type="submit" variant="contained">Save changes</Button></DialogActions></form></Dialog>
+  </div>
 }
 
 export function QrManagementPage() {

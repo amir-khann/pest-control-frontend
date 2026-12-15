@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Alert, AppBar, Button, Card, CardContent, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
+import { Alert, AppBar, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from '@mui/material'
 import { AlertTriangle, BarChart3, BellRing, Building, Building2, CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, FileText, LayoutDashboard, LogOut, Map, MapPinned, Menu, Plus, RefreshCcw, Settings, ShieldCheck, UserCircle2, Users, BriefcaseBusiness, QrCode } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../contexts/AppContext'
@@ -27,6 +27,7 @@ export function RecordsPage() {
   const [clientLoading, setClientLoading] = useState(false)
   const [reportBusy, setReportBusy] = useState(false)
   const [reportNotice, setReportNotice] = useState(null)
+  const [reportPreview, setReportPreview] = useState(null)
   const isClient = ['client_admin', 'client_viewer'].includes(currentUser.role)
 
   useEffect(() => {
@@ -144,12 +145,27 @@ export function RecordsPage() {
           <div className="flex gap-2">
             <Button variant="outlined" startIcon={<Download size={16} />} onClick={exportRecords}>Export CSV</Button>
             <Button variant="outlined" onClick={exportExcel}>Export Excel</Button>
+            <Button variant="outlined" disabled={clientLoading || !!clientError || !filteredRecords.length} onClick={() => setReportPreview({ title: 'Inspection report preview', records: filteredRecords, filename: 'halasco-inspection-report.pdf' })}>View report</Button>
             <Button variant="contained" disabled={reportBusy || clientLoading || !!clientError || !filteredRecords.length} onClick={() => exportPdf(filteredRecords, 'halasco-inspection-report.pdf')}>{reportBusy ? 'Preparing PDF…' : 'Download PDF with photos'}</Button>
           </div>
         }
       />
       {clientError && <Alert severity="error" className="mb-4">{clientError}</Alert>}
       {reportNotice && <Alert severity={reportNotice.severity} className="mb-4" onClose={() => setReportNotice(null)}>{reportNotice.message}</Alert>}
+      <Dialog open={Boolean(reportPreview)} onClose={() => setReportPreview(null)} fullWidth maxWidth="lg">
+        <DialogTitle>{reportPreview?.title || 'Inspection report'}</DialogTitle>
+        <DialogContent dividers>
+          {reportPreview && <div className="space-y-4">
+            {reportPreview.records.map((inspection) => {
+              const building = appState.buildings.find((item) => item.id === inspection.buildingId)
+              const floor = appState.floors.find((item) => item.id === inspection.floorId)
+              const rbs = appState.rbsBoxes.find((item) => item.id === inspection.rbsId)
+              return <Card key={inspection.id} variant="outlined"><CardContent className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-slate-900">{rbs?.rbsCode || inspection.rbsId}</h3><p className="mt-1 text-sm text-slate-500">{building?.name || '—'} · {floor?.floorName || '—'}</p></div><StatusBadge label={inspection.status || 'Submitted'} /></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm"><p><strong>Date:</strong> {formatDate(inspection.inspectionDate)}</p><p><strong>Technician:</strong> {inspection.technicianName || '—'}</p><p><strong>Poison:</strong> {inspection.poisonType || '—'}</p><p><strong>Treatment:</strong> {inspection.treatmentStatus || '—'}</p><p><strong>Cleaning:</strong> {inspection.cleaningStatus || '—'}</p><p><strong>Bait condition:</strong> {inspection.baitCondition || '—'}</p><p><strong>Activity:</strong> {inspection.rodentActivity || '—'}</p><p><strong>Next inspection:</strong> {formatDate(inspection.nextInspectionDate)}</p></div>{inspection.observations && <p className="mt-4 text-sm"><strong>Observations:</strong> {inspection.observations}</p>}</CardContent></Card>
+            })}
+          </div>}
+        </DialogContent>
+        <DialogActions><Button onClick={() => setReportPreview(null)}>Close</Button>{reportPreview && <Button variant="contained" startIcon={<Download size={16} />} disabled={reportBusy} onClick={() => exportPdf(reportPreview.records, reportPreview.filename)}>{reportBusy ? 'Preparing PDF…' : 'Download PDF'}</Button>}</DialogActions>
+      </Dialog>
       {clientLoading && <p className="mb-4 text-sm text-slate-500">Loading inspection records…</p>}
 
       <Card className="card mb-6">
@@ -251,6 +267,7 @@ export function RecordsPage() {
                     {isFloor ? <Button size="small" aria-expanded={Boolean(expanded[id])} onClick={() => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }))}>{expanded[id] ? 'Hide devices' : 'View devices'}</Button> : <Link to={`/rbs/${inspection.rbsId}`} className="text-blue-600 hover:text-blue-700">
                       View
                     </Link>}
+                    <Button size="small" onClick={() => setReportPreview({ title: isFloor ? 'Floor inspection report' : 'RBS inspection report', records: inspections, filename: `halasco-inspection-${String(id).replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf` })}>View report</Button>
                     <Button size="small" disabled={reportBusy} onClick={() => exportPdf(inspections, `halasco-inspection-${String(id).replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`)}>Download report</Button>
                   </TableCell>
                 </TableRow>

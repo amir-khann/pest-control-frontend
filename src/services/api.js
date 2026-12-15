@@ -65,6 +65,9 @@ export const loginApi = (email, password) => apiRequest('/auth/login', {
 
 export const getDashboardApi = () => apiRequest('/dashboard')
 export const getClientsApi = () => apiRequest('/clients')
+export const createClientApi = (payload) => apiRequest('/clients', { method: 'POST', body: JSON.stringify(payload) })
+export const updateClientApi = (clientId, payload) => apiRequest(`/clients/${clientId}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export const deleteClientApi = (clientId) => apiRequest(`/clients/${clientId}`, { method: 'DELETE' })
 export const getSitesApi = () => apiRequest('/sites')
 export const getBuildingsApi = () => apiRequest('/buildings')
 export const getFloorsApi = () => apiRequest('/floors')
@@ -81,10 +84,22 @@ export const createFloorInspectionsApi = (payload) => apiRequest('/inspections/f
 export const getTasksApi = () => apiRequest('/tasks')
 export const getFloorPlansApi = () => apiRequest('/floor-plans')
 export const getUsersApi = () => apiRequest('/users')
+export const createUserApi = (payload) => apiRequest('/users', { method: 'POST', body: JSON.stringify(payload) })
+export const updateUserApi = (userId, payload) => apiRequest(`/users/${userId}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export const deleteUserApi = (userId) => apiRequest(`/users/${userId}`, { method: 'DELETE' })
 
 export const createTrapApi = (payload) => apiRequest('/traps', {
   method: 'POST',
   body: JSON.stringify(payload),
+})
+
+export const updateTrapApi = (trapId, payload) => apiRequest(`/traps/${trapId}`, {
+  method: 'PATCH',
+  body: JSON.stringify(payload),
+})
+
+export const deleteTrapApi = (trapId) => apiRequest(`/traps/${trapId}`, {
+  method: 'DELETE',
 })
 
 export const createTrapQrApi = (trapId) => apiRequest(`/traps/${trapId}/qr`, {

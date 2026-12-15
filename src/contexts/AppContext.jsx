@@ -1,9 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { defaultState } from '../data/demoData'
 import {
+  createClientApi,
   createInspectionApi,
   createFloorInspectionsApi,
   createTrapApi,
+  createUserApi,
+  deleteClientApi,
+  deleteTrapApi,
   getBuildingsApi,
   getClientsApi,
   getFloorPlansApi,
@@ -15,6 +19,10 @@ import {
   getUsersApi,
   loginApi,
   subscribeApiLoading,
+  deleteUserApi,
+  updateClientApi,
+  updateTrapApi,
+  updateUserApi,
 } from '../services/api'
 
 const STORAGE_KEY = 'rbs-pest-control-state'
@@ -188,29 +196,41 @@ export const AppProvider = ({ children }) => {
     }
   }
 
-  const addTechnician = (technicianData) => {
+  const addTechnician = async (technicianData) => {
     const exists = appState.users.some((user) => user.email.toLowerCase() === technicianData.email.toLowerCase())
-    if (exists) {
-      return { success: false, message: 'A technician with this email already exists.' }
+    if (exists) return { success: false, message: 'A technician with this email already exists.' }
+
+    try {
+      const user = await createUserApi({
+        ...technicianData,
+        role: 'technician',
+        accountStatus: technicianData.accountStatus || 'active',
+      })
+      setAppState((prev) => ({ ...prev, users: [...prev.users, user] }))
+      return { success: true, message: 'Technician account created.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to create technician account.' }
     }
+  }
 
-    const newTech = {
-      id: `tech-${Date.now()}`,
-      fullName: technicianData.fullName,
-      email: technicianData.email,
-      password: technicianData.password || 'tech123',
-      role: 'technician',
-      assignedBuildings: technicianData.assignedBuildings || [],
-      accountStatus: technicianData.accountStatus || 'active',
-      createdAt: new Date().toISOString(),
+  const updateTechnician = async (userId, updates) => {
+    try {
+      const user = await updateUserApi(userId, updates)
+      setAppState((prev) => ({ ...prev, users: prev.users.map((item) => (item.id === userId ? user : item)) }))
+      return { success: true, message: 'Technician updated.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to update technician.' }
     }
+  }
 
-    setAppState((prev) => ({
-      ...prev,
-      users: [...prev.users, newTech],
-    }))
-
-    return { success: true, message: 'Technician account created.' }
+  const deleteTechnician = async (userId) => {
+    try {
+      await deleteUserApi(userId)
+      setAppState((prev) => ({ ...prev, users: prev.users.filter((item) => item.id !== userId) }))
+      return { success: true, message: 'Technician removed.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to remove technician.' }
+    }
   }
 
   const addRbs = async (rbsData) => {
@@ -244,11 +264,21 @@ export const AppProvider = ({ children }) => {
     }
   }
 
-  const updateRbs = (rbsId, updates) => {
-    setAppState((prev) => ({
-      ...prev,
-      rbsBoxes: prev.rbsBoxes.map((rbs) => (rbs.id === rbsId ? { ...rbs, ...updates, updatedAt: new Date().toISOString() } : rbs)),
-    }))
+  const updateRbs = async (rbsId, updates) => {
+    try {
+      const trap = await updateTrapApi(rbsId, updates)
+      setAppState((prev) => ({
+        ...prev,
+        rbsBoxes: prev.rbsBoxes.map((rbs) => (rbs.id === rbsId ? trap : rbs)),
+      }))
+      return { success: true, rbs: trap }
+    } catch (error) {
+      setAppState((prev) => ({
+        ...prev,
+        rbsBoxes: prev.rbsBoxes.map((rbs) => (rbs.id === rbsId ? { ...rbs, ...updates, updatedAt: new Date().toISOString() } : rbs)),
+      }))
+      return { success: false, message: error.message || 'Unable to update RBS station.' }
+    }
   }
 
   const addTask = (taskData) => {
@@ -269,16 +299,42 @@ export const AppProvider = ({ children }) => {
     }))
   }
 
-  const addClient = (clientData) => {
-    const payload = {
-      id: `client-${Date.now()}`,
-      name: clientData.name,
-      code: clientData.code,
-      status: clientData.status || 'active',
-      createdAt: new Date().toISOString(),
+  const addClient = async (clientData) => {
+    try {
+      const client = await createClientApi({
+        name: clientData.name,
+        code: clientData.code,
+        status: clientData.status || 'active',
+      })
+      setAppState((prev) => ({ ...prev, clients: [...prev.clients, client] }))
+      return { success: true, message: 'Company created.', client }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to create company.' }
     }
-    setAppState((prev) => ({ ...prev, clients: [...prev.clients, payload] }))
-    return payload
+  }
+
+  const updateClient = async (clientId, updates) => {
+    try {
+      const client = await updateClientApi(clientId, updates)
+      setAppState((prev) => ({ ...prev, clients: prev.clients.map((item) => (item.id === clientId ? client : item)) }))
+      return { success: true, message: 'Company updated.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to update company.' }
+    }
+  }
+
+  const deleteClient = async (clientId) => {
+    try {
+      await deleteClientApi(clientId)
+      setAppState((prev) => ({
+        ...prev,
+        clients: prev.clients.filter((item) => item.id !== clientId),
+        sites: (prev.sites || []).filter((site) => site.clientId !== clientId),
+      }))
+      return { success: true, message: 'Company removed.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to remove company.' }
+    }
   }
 
   const addSite = (siteData) => {
@@ -294,12 +350,18 @@ export const AppProvider = ({ children }) => {
     return payload
   }
 
-  const deleteRbs = (rbsId) => {
-    setAppState((prev) => ({
-      ...prev,
-      rbsBoxes: prev.rbsBoxes.filter((rbs) => rbs.id !== rbsId),
-      inspections: prev.inspections.filter((inspection) => inspection.rbsId !== rbsId),
-    }))
+  const deleteRbs = async (rbsId) => {
+    try {
+      await deleteTrapApi(rbsId)
+      setAppState((prev) => ({
+        ...prev,
+        rbsBoxes: prev.rbsBoxes.filter((rbs) => rbs.id !== rbsId),
+        inspections: prev.inspections.filter((inspection) => inspection.rbsId !== rbsId),
+      }))
+      return { success: true, message: 'RBS station removed.' }
+    } catch (error) {
+      return { success: false, message: error.message || 'Unable to remove RBS station.' }
+    }
   }
 
   const value = useMemo(
@@ -311,11 +373,15 @@ export const AppProvider = ({ children }) => {
       addInspection,
       addFloorInspections,
       addTechnician,
+      updateTechnician,
+      deleteTechnician,
       addRbs,
       updateRbs,
       addTask,
       updateTask,
       addClient,
+      updateClient,
+      deleteClient,
       addSite,
       deleteRbs,
       setAppState,
