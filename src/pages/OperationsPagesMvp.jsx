@@ -33,7 +33,7 @@ export function ClientsPage() {
     setClientEditForm({ name: client.name || '', code: client.code || '', status: client.status || 'active' })
   }
 
-  const saveClientEdit = async (event) => {
+  async function saveClientEdit(event) {
     event.preventDefault()
     if (!editingClient || !clientEditForm.name.trim()) return
     const result = await updateClient(editingClient.id, { ...clientEditForm, name: clientEditForm.name.trim() })
