@@ -37,7 +37,13 @@ export function LoginPage() {
     const safeRedirect = requestedRedirect && requestedRedirect.startsWith('/') ? requestedRedirect : ''
 
     if (safeRedirect) {
-      if (safeRedirect.startsWith('/new-inspection') && result.role !== 'technician') {
+      const [redirectPath, redirectQuery = ''] = safeRedirect.split('?')
+      const redirectParams = new URLSearchParams(redirectQuery)
+      const isClientDeviceScan = ['client_admin', 'client_viewer'].includes(result.role)
+        && redirectPath === '/new-inspection'
+        && redirectParams.has('rbsId')
+
+      if (redirectPath === '/new-inspection' && result.role !== 'technician' && !isClientDeviceScan) {
         setError('Please sign in with a technician account to submit inspection details.')
         return
       }

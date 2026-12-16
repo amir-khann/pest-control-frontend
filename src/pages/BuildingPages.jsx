@@ -450,3 +450,36 @@ export function RbsDetailPage() {
     </div>
   )
 }
+
+export function ClientDeviceDetailsPage({ rbsId }) {
+  const { appState } = useApp()
+  const device = appState.rbsBoxes.find((item) => item.id === rbsId)
+
+  if (!device) {
+    return <div><PageHeader title="Device not found" subtitle="This QR code does not match an available device." /></div>
+  }
+
+  const building = appState.buildings.find((item) => item.id === device.buildingId)
+  const floor = appState.floors.find((item) => item.id === device.floorId)
+
+  return (
+    <div>
+      <PageHeader title={device.rbsCode || 'Device details'} subtitle="Device information" />
+      <Card className="card max-w-3xl">
+        <CardContent className="p-5">
+          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+            <div><dt className="text-sm text-slate-500">Device ID</dt><dd className="mt-1 font-semibold text-slate-900">{device.rbsCode || '—'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Device type</dt><dd className="mt-1 font-semibold text-slate-900">{device.type || 'Pest control device'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Building</dt><dd className="mt-1 font-semibold text-slate-900">{building?.name || '—'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Floor</dt><dd className="mt-1 font-semibold text-slate-900">{floor?.floorName || '—'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Location</dt><dd className="mt-1 font-semibold text-slate-900">{device.location || '—'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Target pest</dt><dd className="mt-1 font-semibold text-slate-900">{device.targetPest || '—'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Purpose</dt><dd className="mt-1 font-semibold text-slate-900">{device.purpose || '—'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Status</dt><dd className="mt-1"><StatusBadge label={device.status || 'Unknown'} /></dd></div>
+            <div><dt className="text-sm text-slate-500">Installation date</dt><dd className="mt-1 font-semibold text-slate-900">{formatDate(device.installationDate)}</dd></div>
+          </dl>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

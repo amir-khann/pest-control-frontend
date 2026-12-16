@@ -23,7 +23,7 @@ import { AppProvider, useApp } from '../contexts/AppContext'
 import logoImage from '../assets/hero.png'
 import { LoginPage } from './AuthPages'
 import { DashboardPage } from './DashboardPages'
-import { BuildingsPage, BuildingDetailPage, RbsDetailPage } from './BuildingPages'
+import { BuildingsPage, BuildingDetailPage, ClientDeviceDetailsPage, RbsDetailPage } from './BuildingPages'
 import { RecordsPage, TreatmentHistoryPage } from './RecordPages'
 import { TechniciansPage, ReportsPage } from './StaffPages'
 import { NewInspectionPage, MyInspectionsPage, AssignedBuildingsPage, ProfilePage } from './TechnicianPages'
@@ -194,7 +194,7 @@ function AppShell() {
               <Route path="/history" element={<TreatmentHistoryPage />} />
               <Route path="/technicians" element={<TechniciansPage />} />
               <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/new-inspection" element={currentUser.role === 'technician' ? <NewInspectionPage /> : <Navigate to={homePath} replace />} />
+              <Route path="/new-inspection" element={currentUser.role === 'technician' ? <NewInspectionPage /> : ['client_admin', 'client_viewer'].includes(currentUser.role) && new URLSearchParams(location.search).get('rbsId') ? <ClientDeviceDetailsPage rbsId={new URLSearchParams(location.search).get('rbsId')} /> : <Navigate to={homePath} replace />} />
               <Route path="/my-inspections" element={<MyInspectionsPage />} />
               <Route path="/assigned-buildings" element={<AssignedBuildingsPage />} />
               <Route path="/profile" element={<ProfilePage />} />
